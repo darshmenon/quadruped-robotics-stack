@@ -34,3 +34,25 @@ def test_run_config_saved_per_dir_and_appended(tmp_path):
 
 def test_no_run_config(tmp_path):
     assert tc.find_run_config(str(tmp_path / "m.zip")) is None
+
+
+def test_eval_config_saved_beside_csv(tmp_path):
+    csv = str(tmp_path / "out.csv")
+    path = tc.save_eval_config(csv, {"seed": 7, "cmds": [0.3]}, {"GO2_TROT_PRIOR": "1", "HOME": "x"})
+    import json
+    entry = json.load(open(path))
+    assert path == csv + ".run_config.json"
+    assert entry["env"] == {"GO2_TROT_PRIOR": "1"} and entry["options"]["seed"] == 7
+    assert entry["simulation"] is True and "started" in entry and "git_commit" in entry
+
+
+def test_saturation_probe_counts_limit_and_speed():
+    p = tc.SatProbe([10.0, 10.0, 40.0], [30.0, 30.0, 15.0], ["hip", "thigh", "calf"])
+    assert p.report() == {}
+    p.add([5.0, -9.95, 20.0], [1.0, 2.0, 16.0])
+    p.add([-6.0, 3.0, 30.0], [1.0, -2.0, 3.0])
+    r = p.report()
+    assert r["hip_tau_peak"] == 6.0 and r["hip_tau_at_limit_pct"] == 0.0
+    assert r["thigh_tau_peak"] == 9.95 and r["thigh_tau_at_limit_pct"] == 50.0
+    assert r["calf_vel_peak"] == 16.0 and r["calf_vel_over_pct"] == 50.0
+    assert r["calf_tau_at_limit_pct"] == 0.0

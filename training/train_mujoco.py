@@ -192,6 +192,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--timesteps", type=int, default=2_000_000)
     parser.add_argument("--n_envs",    type=int, default=8)
+    parser.add_argument("--seed",      type=int, default=None,
+                        help="env and PPO seed; unset keeps the old behaviour (env seed 0, unseeded PPO)")
     parser.add_argument("--cmd", type=float, nargs=3, default=[0.5, 0.0, 0.0],
                         metavar=("LIN_X", "LIN_Y", "ANG_YAW"))
     parser.add_argument("--resume", type=str, default=None,
@@ -287,7 +289,7 @@ def main():
 
     # ---- training envs with obs + reward normalisation ----
     vec_env = DummyVecEnv([
-        make_env(cmd, i, curriculum_level=args.curriculum_level,
+        make_env(cmd, i, seed=args.seed or 0, curriculum_level=args.curriculum_level,
                  gait_conditioned=args.gait, obs_history=args.obs_history,
                  asymmetric=args.asymmetric, push_robots=not args.no_push,
                  legs_only=args.legs_only)
@@ -427,6 +429,7 @@ def main():
         model = PPO(
             policy_cls,
             vec_env,
+            seed=args.seed,
             learning_rate=3e-4,
             n_steps=2048,
             batch_size=args.n_envs * 128,

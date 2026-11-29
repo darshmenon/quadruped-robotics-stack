@@ -324,6 +324,20 @@ Registered tasks: `go2`, `h1`, `h1_2`, `g1`.
 
 ---
 
+### Domain-randomisation presets
+
+`training/domain_rand_presets.py` names the `GO2_*` randomisation settings (gain scale, gyro gain, actuation latency, friction, base mass, pushes): `none`, `mild`, `harsh`, and `default` (empty, so the environment keeps its own defaults). The environment reads the variables when it is imported, so set them first:
+
+```bash
+eval "$(python3 training/domain_rand_presets.py mild)"
+```
+
+Already-set variables are kept when `apply()` is used from Python. These are simulation settings, not measurements of a real robot.
+
+### Simulator parity check
+
+`scripts/sim_parity_check.py` compares a MuJoCo result (`eval_tracking.py` CSV) with a Gazebo result (`benchmark_gazebo.py` CSV) for the same command ladder, plus a small JSON of gains, friction, gait clock and per-joint torque limits for each side. It flags gain and torque-limit mismatches, speed and fall gaps per command, and MuJoCo torque peaks above the Gazebo limit. Missing data is reported as `unknown`, never as agreement. It runs nothing and covers simulation only.
+
 ## Model Policies
 
 | Kind | Location | Use |

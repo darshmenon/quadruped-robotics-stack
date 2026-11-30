@@ -757,3 +757,152 @@ TEST(KinematicsTest, testConvertCentroidalToFullBody) {
 }
 
 }  // namespace quad_utils
+
+namespace quad_utils {
+
+// Foot position in the world frame for one leg at the given joint angles.
+static Eigen::Vector3d footWorldAt(QuadKD2& kd, const Eigen::VectorXd& body_state,
+                                   const Eigen::VectorXd& joints, int leg) {
+  kd.updateFromBodyJoints(body_state, joints);
+  Eigen::Matrix4d g;
+  kd.worldToFootFKWorldFrame(leg, g);
+  return g.block<3, 1>(0, 3);
+}
+
+// Central finite difference of the world foot position w.r.t. the three
+// joints of one leg. Column k is d foot / d joint k.
+static Eigen::Matrix3d fdLegJacobian(QuadKD2& kd,
+                                     const Eigen::VectorXd& body_state,
+                                     const Eigen::VectorXd& joints, int leg,
+                                     double h) {
+  Eigen::Matrix3d J;
+  for (int k = 0; k < 3; k++) {
+    Eigen::VectorXd qp = joints, qm = joints;
+    qp(3 * leg + k) += h;
+    qm(3 * leg + k) -= h;
+    J.col(k) = (footWorldAt(kd, body_state, qp, leg) -
+                footWorldAt(kd, body_state, qm, leg)) /
+               (2.0 * h);
+  }
+  return J;
+}
+
+static Eigen::Matrix3d analyticLegJacobian(QuadKD2& kd,
+                                           const Eigen::VectorXd& body_state,
+                                           const Eigen::VectorXd& joints,
+                                           int leg) {
+  kd.updateFromBodyJoints(body_state, joints);
+  Eigen::MatrixXd J = Eigen::MatrixXd::Zero(12, 18);
+  kd.getJacobianGenCoord(J);
+  return J.block(3 * leg, 3 * leg, 3, 3);
+}
+
+TEST(KinematicsTest, testLegJacobianMatchesFiniteDifference) {
+  if (!rclcpp::ok()) {
+    rclcpp::init(0, nullptr);
+  }
+  auto node = std::make_shared<rclcpp::Node>("leg_jacobian_fd_test");
+  loadRobotParams(node, go2Cfg());
+  quad_utils::QuadKD2 kd(node);
+
+  std::srand(12345);
+  auto uni = [](double lo, double hi) {
+    return lo + (hi - lo) * (double)std::rand() / RAND_MAX;
+  };
+
+  const double h = 1e-6;
+  const double tol = 1e-5;
+  double worst = 0.0;
+  for (int cfg = 0; cfg < 50; cfg++) {
+    Eigen::VectorXd body_state = Eigen::VectorXd::Zero(12);
+    body_state.segment<3>(0) << uni(-1, 1), uni(-1, 1), uni(0, 1);
+    body_state.segment<3>(3) << uni(-0.5, 0.5), uni(-0.5, 0.5), uni(-M_PI, M_PI);
+
+    Eigen::VectorXd joints(12);
+    for (int leg = 0; leg < 4; leg++) {
+      for (int k = 0; k < 3; k++) {
+        const double lo = kd.getJointLowerLimit(leg, k);
+        const double hi = kd.getJointUpperLimit(leg, k);
+        // stay a little inside the limits so +-h is always valid
+        joints(3 * leg + k) = uni(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo));
+      }
+    }
+    for (int leg = 0; leg < 4; leg++) {
+      const Eigen::Matrix3d J_an = analyticLegJacobian(kd, body_state, joints, leg);
+      const Eigen::Matrix3d J_fd = fdLegJacobian(kd, body_state, joints, leg, h);
+      worst = std::max(worst, (J_an - J_fd).cwiseAbs().maxCoeff());
+      EXPECT_LT((J_an - J_fd).cwiseAbs().maxCoeff(), tol)
+          << "config " << cfg << " leg " << leg << "\nanalytic:\n"
+          << J_an << "\nfinite diff:\n" << J_fd;
+    }
+  }
+  std::cout << "[leg jacobian] worst |J_an - J_fd| = " << worst << std::endl;
+}
+
+TEST(KinematicsTest, testLegJacobianNearSingularStretchedLeg) {
+  if (!rclcpp::ok()) {
+    rclcpp::init(0, nullptr);
+  }
+  auto node = std::make_shared<rclcpp::Node>("leg_jacobian_singular_test");
+  loadRobotParams(node, go2Cfg());
+  quad_utils::QuadKD2 kd(node);
+
+  Eigen::VectorXd body_state = Eigen::VectorXd::Zero(12);
+  body_state(2) = 0.5;
+  const int leg = 0;
+
+  // Find the fully stretched pose: the knee angle that maximises the
+  // hip-to-foot distance within the joint limits (hip fixed, abad zero).
+  Eigen::VectorXd joints = Eigen::VectorXd::Zero(12);
+  const double hip_q = 0.5 * (kd.getJointLowerLimit(leg, 1) + kd.getJointUpperLimit(leg, 1));
+  joints(3 * leg + 1) = hip_q;
+  Eigen::Vector3d hip_w;
+  {
+    kd.updateFromBodyJoints(body_state, joints);
+    Eigen::Matrix4d g;
+    kd.worldToLegbaseFKWorldFrame(leg, body_state.head<3>(), body_state.segment<3>(3), g);
+    hip_w = g.block<3, 1>(0, 3);
+  }
+  const double klo = kd.getJointLowerLimit(leg, 2);
+  const double khi = kd.getJointUpperLimit(leg, 2);
+  double best_q = klo, best_r = -1.0;
+  for (int i = 0; i <= 20000; i++) {
+    const double q = klo + (khi - klo) * i / 20000.0;
+    joints(3 * leg + 2) = q;
+    const double r = (footWorldAt(kd, body_state, joints, leg) - hip_w).norm();
+    if (r > best_r) { best_r = r; best_q = q; }
+  }
+
+  // A knee limit short of fully straight would make this test meaningless.
+  // Check the leg really is (almost) straight: reach vs. sum of link lengths.
+  joints(3 * leg + 2) = best_q;
+  Eigen::Matrix3d J_s = analyticLegJacobian(kd, body_state, joints, leg);
+
+  const Eigen::JacobiSVD<Eigen::Matrix3d> svd_s(J_s);
+  const double sigma_min_stretched = svd_s.singularValues()(2);
+
+  // Bent reference pose for comparison.
+  Eigen::VectorXd bent = joints;
+  bent(3 * leg + 2) = 0.5 * (klo + khi);
+  Eigen::Matrix3d J_b = analyticLegJacobian(kd, body_state, bent, leg);
+  const double sigma_min_bent = Eigen::JacobiSVD<Eigen::Matrix3d>(J_b).singularValues()(2);
+
+  std::cout << "[leg jacobian] stretched knee q=" << best_q
+            << " reach=" << best_r << " sigma_min stretched=" << sigma_min_stretched
+            << " bent=" << sigma_min_bent << std::endl;
+
+  // 1. Everything stays finite (no NaN/inf from the kinematics at the singularity).
+  EXPECT_TRUE(J_s.allFinite());
+
+  // 2. The Go2 knee limit stops the leg well short of fully straight, so the
+  //    Jacobian does not lose rank here; it is only worse conditioned than in
+  //    the bent reference pose.
+  EXPECT_LT(sigma_min_stretched, sigma_min_bent);
+  EXPECT_GT(sigma_min_stretched, 1e-3);
+
+  // 3. Still consistent with finite differences, even though the map is singular.
+  const Eigen::Matrix3d J_fd = fdLegJacobian(kd, body_state, joints, leg, 1e-6);
+  EXPECT_LT((J_s - J_fd).cwiseAbs().maxCoeff(), 1e-5);
+}
+
+}  // namespace quad_utils

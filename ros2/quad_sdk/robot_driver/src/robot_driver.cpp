@@ -920,6 +920,36 @@ bool RobotDriver::updateControl() {
         effort =
             std::min(std::max(effort, -torque_limits_[j]), torque_limits_[j]);
       }
+      {
+        // Per-joint torque split, summarised every 2 s: peak |ff|, peak |fb|,
+        // peak |total| before the clamp, and how often the clamp was hit.
+        static double peak_ff[12] = {0}, peak_fb[12] = {0}, peak_tot[12] = {0};
+        static int n_clamp[12] = {0}, n_seen[12] = {0};
+        static rclcpp::Time last_report(0, 0, RCL_ROS_TIME);
+        const int k = 3 * i + j;
+        const double raw = fb_component + cmd.torque_ff;
+        peak_ff[k] = std::max(peak_ff[k], std::abs(cmd.torque_ff));
+        peak_fb[k] = std::max(peak_fb[k], std::abs(fb_component));
+        peak_tot[k] = std::max(peak_tot[k], std::abs(raw));
+        n_seen[k]++;
+        if (std::abs(raw) >= torque_limits_[j]) n_clamp[k]++;
+        if (k == 11) {
+          const rclcpp::Time now = node_->now();
+          if (last_report.nanoseconds() == 0) last_report = now;
+          if ((now - last_report).seconds() >= 2.0) {
+            for (int q = 0; q < 12; q++) {
+              RCLCPP_INFO(node_->get_logger(),
+                          "TORQSPLIT leg %d motor %d: peak ff %6.2f fb %6.2f "
+                          "total %6.2f Nm, clamped %d/%d",
+                          q / 3, q % 3, peak_ff[q], peak_fb[q], peak_tot[q],
+                          n_clamp[q], n_seen[q]);
+              peak_ff[q] = peak_fb[q] = peak_tot[q] = 0;
+              n_clamp[q] = n_seen[q] = 0;
+            }
+            last_report = now;
+          }
+        }
+      }
       leg_command_array_msg_.leg_commands.at(i)
           .motor_commands.at(j)
           .pos_component = pos_component;

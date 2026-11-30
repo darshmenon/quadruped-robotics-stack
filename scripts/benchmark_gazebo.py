@@ -293,10 +293,10 @@ def summarize(rows):
             return f"{statistics.mean(v):.2f}" if v else "-"
         label = dict(nmpc="Quad-SDK NMPC", rl="RL walker (lat2)", champ="CHAMP")[ctl]
         eff = [float(x["path_m"]) / max(float(x["dist_m"]), 1e-6) for x in r if float(x["dist_m"]) > 0.5]
-        out.append(f"| {{label}} | {len(r)} | {len(ok)}/{len(r)} | "
+        out.append(f"| {label} | {len(r)} | {len(ok)}/{len(r)} | "
                    f"{sum(int(x['fell']) for x in r)}/{len(r)} | {mean('time_s', ok)} | {mean('mean_speed', ok or r)} | "
                    f"{mean('max_lateral_m')} | {mean('heading_change_deg')} | {statistics.mean(eff):.2f} |" if eff else
-                   f"| {ctl} | {len(r)} | {len(ok)}/{len(r)} | - | - | - | - | - | - |")
+                   f"| {label} | {len(r)} | {len(ok)}/{len(r)} | {sum(int(x['fell']) for x in r)}/{len(r)} | - | - | - | - | - |")
     return "\n".join(out)
 
 

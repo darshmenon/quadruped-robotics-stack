@@ -62,7 +62,7 @@ def main():
     rclpy.init(); n = Health()
     try: rclpy.spin(n)
     except KeyboardInterrupt: pass
-    finally: n.destroy_node(); rclpy.shutdown()
+    finally: n.destroy_node(); (rclpy.ok() and rclpy.shutdown())
 
 
 if __name__ == "__main__":

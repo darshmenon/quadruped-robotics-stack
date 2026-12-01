@@ -145,7 +145,7 @@ def main():
         ])
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        (rclpy.ok() and rclpy.shutdown())
 
     print("Go2 stack check")
     for good, name, detail in topic_rows:

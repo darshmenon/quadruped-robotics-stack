@@ -239,7 +239,7 @@ def main():
               f"min z {min(q[3] for q in st['path']):.2f}, max z {max(q[3] for q in st['path']):.2f}, "
               f"end x={st['path'][-1][1]:.2f} y={st['path'][-1][2]:.2f}, {st['n']} frames", flush=True)
         ex.shutdown()
-        rclpy.shutdown()
+        (rclpy.ok() and rclpy.shutdown())
     finally:
         for p in reversed(procs):
             stop(p)

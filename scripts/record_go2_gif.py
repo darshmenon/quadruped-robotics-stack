@@ -139,7 +139,7 @@ def main():
         kill(bridge)
         kill(sim)
         executor.shutdown()
-        rclpy.shutdown()
+        (rclpy.ok() and rclpy.shutdown())
     print(f"{state['n']} frames in {frames}", flush=True)
     if state["n"] > 5:
         subprocess.run([sys.executable, str(REPO / "scripts" / "make_gif.py"), str(frames), args.out,

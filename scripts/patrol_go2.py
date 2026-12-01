@@ -61,7 +61,7 @@ def main():
     for _ in range(args.loops):
         for x, y in pts:
             node.go(x, y)
-    rclpy.shutdown()
+    (rclpy.ok() and rclpy.shutdown())
 
 
 if __name__ == "__main__":

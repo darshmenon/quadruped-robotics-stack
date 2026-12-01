@@ -282,9 +282,18 @@ def run_trial(ctl, trial, args):
 def summarize(rows):
     out = ["| Controller | Trials | Reached goal | Falls | Time to goal (s) | Mean speed (m/s) | Max lateral drift (m) | Final heading change (deg) | Path / straight |",
            "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    notes = []
     for ctl in ("nmpc", "rl", "champ"):
-        r = [x for x in rows if x["controller"] == ctl]
+        allr = [x for x in rows if x["controller"] == ctl]
+        if not allr:
+            continue
+        # docs/BENCHMARK_PROTOCOL.md: a trial taken at load >= 8 is a note, never controller evidence
+        r = [x for x in allr if "[LOAD>8]" not in str(x.get("tag", ""))]
+        if len(r) < len(allr):
+            notes.append(f"{len(allr) - len(r)} of {len(allr)} {ctl} trials were taken at load >= {LOAD_LIMIT:g} and are "
+                         "excluded from the row above (see the tag column of the CSV)")
         if not r:
+            out.append(f"| {dict(nmpc='Quad-SDK NMPC', rl='RL walker (lat2)', champ='CHAMP')[ctl]} | 0 valid | - | - | - | - | - | - | - |")
             continue
         ok = [x for x in r if x["reached"]]
 
@@ -297,7 +306,7 @@ def summarize(rows):
                    f"{sum(int(x['fell']) for x in r)}/{len(r)} | {mean('time_s', ok)} | {mean('mean_speed', ok or r)} | "
                    f"{mean('max_lateral_m')} | {mean('heading_change_deg')} | {statistics.mean(eff):.2f} |" if eff else
                    f"| {label} | {len(r)} | {len(ok)}/{len(r)} | {sum(int(x['fell']) for x in r)}/{len(r)} | - | - | - | - | - |")
-    return "\n".join(out)
+    return "\n".join(out + ([""] + [f"Note: {n}" for n in notes] if notes else []))
 
 
 def main():

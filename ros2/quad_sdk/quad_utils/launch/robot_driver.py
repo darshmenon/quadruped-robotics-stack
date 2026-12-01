@@ -87,6 +87,19 @@ def generate_launch_description():
             remappings=[('joint_states', 'state/joints')]
         )
 
+    # Optional experiment hook: QUAD_GAIN_SCALE=0.5 scales the Go2 stance/swing
+    # kp and kd (go2.yaml defaults 60/4) for this launch only. Unset = no change.
+    gain_overrides = []
+    _gs = os.environ.get('QUAD_GAIN_SCALE')
+    if _gs:
+        _s = float(_gs)
+        gain_overrides = [{
+            'robot_driver.stance_kp': [60.0 * _s] * 3,
+            'robot_driver.swing_kp': [60.0 * _s] * 3,
+            'robot_driver.stance_kd': [4.0 * _s] * 3,
+            'robot_driver.swing_kd': [4.0 * _s] * 3,
+        }]
+
     def _make_robot_driver_node():
         return Node(
             package='robot_driver',
@@ -97,6 +110,7 @@ def generate_launch_description():
                 robot_driver_param_file,
                 robot_driver_topics_file,
                 robot_specific_param_file,
+                *gain_overrides,
                 {
                     'controller': LaunchConfiguration('controller'),
                     'is_hardware': LaunchConfiguration('is_hardware'),

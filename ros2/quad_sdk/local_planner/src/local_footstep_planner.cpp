@@ -282,10 +282,18 @@ void LocalFootstepPlanner::computeFootPlan(
                                                      foot_position_nominal.y()};
 
         if (!terrain_grid_.isInside(foot_position_grid_map)) {
-          RCLCPP_WARN(node_->get_logger(),
-                      "Foot position is outside the map. Steer the robot in "
-                      "another direction");
-          continue;
+          // Previously this skipped the touchdown, leaving whatever the
+          // foothold matrix held (zeros on the first cycle), which the swing
+          // planner then used as a real target. Clamp to the nearest map cell
+          // instead so the foothold stays valid and close to the body.
+          RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 2000,
+                               "Foot position is outside the map; clamping "
+                               "it to the map edge. Steer the robot in "
+                               "another direction");
+          foot_position_grid_map =
+              terrain_grid_.getClosestPositionInMap(foot_position_grid_map);
+          foot_position_nominal.x() = foot_position_grid_map.x();
+          foot_position_nominal.y() = foot_position_grid_map.y();
         }
         // Toe has 20cm radius so we need to shift the foot height from terrain
         foot_position_nominal.z() =

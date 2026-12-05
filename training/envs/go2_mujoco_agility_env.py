@@ -104,7 +104,7 @@ class Go2MujocoAgilityEnv(gym.Env):
         self._floor_geom_id = mujoco.mj_name2id(
             self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
         self._base_mass = float(self.model.body_mass[self._base_body_id])
-        self._base_floor_friction = self.model.geom_friction[self._floor_geom_id].copy()
+        self._base_geom_friction = self.model.geom_friction.copy()
         self._base_gainprm = self.model.actuator_gainprm[:, 0].copy()
         self._base_biasprm1 = self.model.actuator_biasprm[:, 1].copy()
 
@@ -284,8 +284,8 @@ class Go2MujocoAgilityEnv(gym.Env):
         rng = self.np_random
         self.model.body_mass[self._base_body_id] = (
             self._base_mass * float(rng.uniform(0.85, 1.15)))
-        self.model.geom_friction[self._floor_geom_id] = (
-            self._base_floor_friction * float(rng.uniform(0.7, 1.3)))
+        # all geoms: MuJoCo takes the larger friction of a contact pair, so floor-only scaling below 1.0 does nothing
+        self.model.geom_friction[:] = self._base_geom_friction * float(rng.uniform(0.7, 1.3))
         kp_scale = float(rng.uniform(0.85, 1.15))
         self.model.actuator_gainprm[:, 0] = self._base_gainprm * kp_scale
         self.model.actuator_biasprm[:, 1] = self._base_biasprm1 * kp_scale

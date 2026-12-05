@@ -1,4 +1,5 @@
 """The friction scale must reach the foot-floor contact, also below 1.0 (MuJoCo takes the larger of the two geoms)."""
+import importlib
 import pathlib
 import sys
 
@@ -32,3 +33,13 @@ def test_scale_does_not_compound():
     env.set_friction_scale(0.5)
     env.set_friction_scale(0.5)
     assert env.model.geom_friction[env._floor_geom_id][0] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("module,cls", [("go2_mujoco_agility_env", "Go2MujocoAgilityEnv"),
+                                        ("go2_mujoco_recovery_env", "Go2MujocoRecoveryEnv")])
+def test_domain_rand_scales_every_geom(module, cls):
+    env = getattr(importlib.import_module("envs." + module), cls)(randomize_domain=True)
+    env.reset(seed=0)
+    ratio = env.model.geom_friction[:, 0] / env._base_geom_friction[:, 0]
+    assert ratio == pytest.approx([ratio[0]] * len(ratio))
+    assert 0.7 <= ratio[0] <= 1.3

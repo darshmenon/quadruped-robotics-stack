@@ -22,6 +22,7 @@ except ImportError:
     from go2_mujoco_env import Go2MujocoEnv, OBS_DIM as BASE_OBS_DIM
 
 ROUGH_SCENE_XML = os.path.join(os.path.dirname(__file__), "go2_rough_scene.xml")
+ROUGH_LIMIT_M = 5.5
 
 # height-scan grid, in the base's local xy-plane (metres), matching the
 # footprint a downward depth camera mounted on the chest would cover
@@ -255,6 +256,14 @@ class Go2MujocoVisionEnv(Go2MujocoEnv):
         gym.Env.reset(self, seed=seed)
         self._randomize_terrain()
         return super().reset(seed=None, options=options)
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = super().step(action)
+        # The height field ends at +/-6 m; a 20 s walk gets there, and dropping off it is not a fall.
+        if not terminated and np.abs(self.data.qpos[:2]).max() > ROUGH_LIMIT_M:
+            truncated = True
+            self._last_episode_steps = self._max_steps  # counts as a completed episode for the curriculum
+        return obs, reward, terminated, truncated, info
 
 
 if __name__ == "__main__":

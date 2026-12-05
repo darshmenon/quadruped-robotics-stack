@@ -327,6 +327,7 @@ class Go2MujocoEnv(gym.Env):
             self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
         self._base_mass = float(self.model.body_mass[self._base_body_id])
         self._base_floor_friction = self.model.geom_friction[self._floor_geom_id].copy()
+        self._base_geom_friction = self.model.geom_friction.copy()
         self._base_gainprm = self.model.actuator_gainprm[:, 0].copy()
         self._base_biasprm1 = self.model.actuator_biasprm[:, 1].copy()
         self._base_biasprm2 = self.model.actuator_biasprm[:, 2].copy()
@@ -825,6 +826,11 @@ class Go2MujocoEnv(gym.Env):
             return np.array(ARM_STOW[:5], dtype=np.float32)
         return best
 
+    def set_friction_scale(self, scale: float) -> None:
+        """Scale the friction of every geom. MuJoCo takes the larger friction of the two geoms in a contact,
+        so scaling only the floor has no effect below 1.0."""
+        self.model.geom_friction[:] = self._base_geom_friction * scale
+
     def _apply_domain_rand(self) -> None:
         if not self.randomize_domain:
             return
@@ -836,8 +842,7 @@ class Go2MujocoEnv(gym.Env):
             self._lat = int(rng.integers(0, self._lat_max + 1))
         self.model.body_mass[self._base_body_id] = (
             self._base_mass * float(rng.uniform(*self._mass_range)))
-        self.model.geom_friction[self._floor_geom_id] = (
-            self._base_floor_friction * float(rng.uniform(*self._fric_range)))
+        self.set_friction_scale(float(rng.uniform(*self._fric_range)))
         kp_scale = float(rng.uniform(0.85, 1.15))
         self.model.actuator_gainprm[:, 0] = self._base_gainprm * kp_scale
         self.model.actuator_biasprm[:, 1] = self._base_biasprm1 * kp_scale

@@ -55,7 +55,7 @@ def apply_static(core, base, fam, level):
     """Set the per-episode perturbation on the raw env (before reset). Pushes are applied in the step loop."""
     core.rand_gyro, core._gyro_gain = (fam == "gyro"), np.array([level, level, 1.0], np.float32) if fam == "gyro" else np.ones(3, np.float32)
     core.rand_lat, core._lat, core._ctrl_hist = (fam == "latency"), int(level) if fam == "latency" else 0, []
-    core.model.geom_friction[core._floor_geom_id] = base["fric"] * (level if fam == "friction" else 1.0)
+    core.set_friction_scale(level if fam == "friction" else 1.0)
     core.model.body_mass[core._base_body_id] = base["mass"] * (level if fam == "mass" else 1.0)
 
 

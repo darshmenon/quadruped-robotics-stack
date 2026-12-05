@@ -11,7 +11,7 @@ A ROS2 + Gazebo + MuJoCo workspace for simulating and walking quadruped robots, 
 
 **What works**
 - **RL locomotion:** PPO trained in MuJoCo (the walker is a residual on a gait-clock trot prior). Also fall recovery, an asymmetric critic with a staged curriculum, HL navigation, and a rough-terrain vision pipeline (evaluated once, no blind/sighted gap found). See [RL Policy Training](#rl-policy-training).
-- **Quad-SDK NMPC:** the Go2 config (real URDF/meshes, simulation only) plans a path, solves NMPC with a median cycle of about 20 ms (p95 about 67 ms on a lightly loaded machine), and walks a 5 m flat-ground goal at about 0.63 m/s in Gazebo. See [Quad-SDK](#quad-sdk-nmpc-locomotion--go2-walks) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Quad-SDK NMPC:** the Go2 config (real URDF/meshes, simulation only) plans a path, solves NMPC with a median cycle of about 20 ms (p95 about 67 ms on a lightly loaded machine; from the `LocalPlanner took` log lines described in docs/BENCHMARKS.md, not a data file), and walks a 5 m flat-ground goal at about 0.63 m/s in Gazebo. See [Quad-SDK](#quad-sdk-nmpc-locomotion--go2-walks) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - **CHAMP:** kinematic gait engine for quick walking. The Go2 launch is the default SLAM backend; its gait is not tuned to Go2's physics. The standalone generic-robot setup does not run end to end on Gazebo Harmonic.
 - **SLAM & mapping:** 2D SLAM Toolbox and 3D LiDAR RTAB-Map with frontier exploration, on CHAMP. An NMPC option exists but is unmeasured, and its 2026-08-27 room-world run did not walk ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)). See [SLAM & Autonomy](#slam--autonomy).
 - **Worlds:** stairs and ledges, indoor autonomy, arena, warehouse and moving obstacles, each one launch command.
@@ -197,7 +197,7 @@ A residual policy on top of a gait-clock trot (`GO2_TROT_PRIOR=1`), trained on f
 
 Right panel also shows the latest walker (`go2_walk_lat2`): in `docs/data/walk_tracking_lat2.csv` it barely moves at 0.1 m/s and runs faster than commanded from 0.2 to 0.5 m/s, with 0% falls on flat ground (a 2026-11-28 rerun with only `GO2_TROT_PRIOR=1` set measured 0.32 m/s at the 0.1 command, so the low-speed figure is not reproduced; cause unknown) (`docs/data/walk_tracking_lat2.csv`).
 
-Fixed-difficulty evaluation (clean env, 20 s episodes, 0% falls at every command tried):
+Fixed-difficulty evaluation of the trot-prior walker (`best_walk_trotprior`, not `go2_walk_lat2`; clean env, 20 s episodes, 0% falls at every command tried; `docs/data/walk_tracking.csv`):
 
 | Command vx (m/s) | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 |
 |---|---|---|---|---|---|
@@ -241,7 +241,7 @@ Same PPO + trot-prior recipe, retrained with domain randomisation so one policy 
 | Blind, 0.03 m | ~3 of 4 steps on average; ~2 of 10 attempts clear all four (README figure, unmeasured here, no committed eval) |
 | Blind, 0.05 m | Collapsed into stalling before the steps (README figure, unmeasured here, no committed eval) |
 | Height-scan (18 points, `GO2_STAIRS_VISION=1`), 0.03 m | Measured: 10 of 10 episodes reach the top, 0 falls, 0 stalls, all four steps cleared (seeds 0-9, `docs/data/climber_eval.csv`) |
-| Height-scan, 0.05 m | Measured, `go2_stairs_h05.zip` with `vecnorm_final.pkl`: 8 of 10 episodes reach the top (seeds 0-9, 1 fall, 1 stall) and 26 of 30 (seeds 100-129, 1 fall, 3 stalls), `docs/data/climber_eval.csv`, `docs/data/climber_eval_5cm_30ep.csv`. The older "18 of 30 (60%)" figure has no committed eval and is superseded. With `vecnorm_h05.pkl` the same checkpoint reaches the top in only 3 of 10 (`docs/data/climber_eval_first_run_5cm_vecnorm_h05.csv`), so the observation normalisation file matters. Training needed `GO2_NO_STAND_SUBSIDY=1` plus a larger stall penalty, otherwise it parks in front of the first step |
+| Height-scan, 0.05 m | Measured, `go2_stairs_h05.zip` with `vecnorm_final.pkl`: 8 of 10 episodes reach the top (seeds 0-9, 1 fall, 1 stall) and 26 of 30 (seeds 100-129, 1 fall, 3 stalls), `docs/data/climber_eval.csv`, `docs/data/climber_eval_5cm_30ep.csv`. The older "18 of 30 (60%)" figure has no committed eval and is superseded. With `vecnorm_h05.pkl` the same checkpoint reaches the top in only 3 of 10 (counted from `max_x`; that file has no reached-top column; `docs/data/climber_eval_first_run_5cm_vecnorm_h05.csv`), so the observation normalisation file matters. Training needed `GO2_NO_STAND_SUBSIDY=1` plus a larger stall penalty, otherwise it parks in front of the first step |
 | Height-scan, 0.10 m+ | Not started |
 
 Weights: `training/pretrained/go2_climb_scan/`. The 5 cm clip is at the top of this README.
@@ -464,7 +464,7 @@ python3 intelligence/navigation/waypoint_navigator.py --ros-args \
 
 1. **`global_body_planner_node` crashes on hard terrain:** a recursion crash on `gap_80cm` has a fix (commit `a4960cb`); not yet verified with the Gazebo benchmark, and the other crashing worlds are not re-checked.
 2. ~~Retrain MuJoCo RL policy against reward-hack fix.~~ **Done for forward walking** — the trot-prior PPO policy walks at the commanded 0.30 m/s with 0% falls (see [Current walker](#baseline-walker-ppo--clocked-trot-prior-forward-only)); turning and stopping are untrained.
-3. **`/cmd_vel` walking on the native Gazebo backend:** headless `training/launch/gazebo_rl.launch.py` responds to forward and turn commands, but an earlier short check measured only about 25% of a 0.25 m/s command; likely needs gait tuning.
+3. **`/cmd_vel` walking on the native Gazebo backend:** headless `training/launch/gazebo_rl.launch.py` responds to forward and turn commands, but an earlier short check measured only about 25% of a 0.25 m/s command (no results file was kept, so treat it as an observation); likely needs gait tuning.
 4. ~~Evaluate multi-terrain RL pipeline.~~ **Evaluated — no meaningful blind/sighted gap found.**
 5. **Wire the manipulator arm into something that does work** — currently decorative only.
 6. ~~Fall-recovery env + arm-in-MuJoCo-RL + Gazebo reward fix.~~ **Done, need more training/verification.**

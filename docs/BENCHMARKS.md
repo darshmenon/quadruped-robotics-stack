@@ -71,6 +71,24 @@ LIORF (LIO-SAM with feature extraction removed) was the follow-up, because KISS-
 
 FAST-LIO2 and Point-LIO were not scored. Both target a Mid-360 or a Unitree L1, and the ROS 2 FAST-LIO2 tree here requires `livox_ros_driver2`, which is not installed.
 
+## Walker robustness (MuJoCo) and Gazebo comparison
+
+`training/eval_robustness.py` applies one perturbation at a time to a checkpoint (same 16 episode seeds per row, commanded 0.30 m/s, flat ground). Falls were 0 in every row except the one marked; the walkers degrade by slowing down, so the table shows speed (m/s).
+
+| Perturbation | trot-prior | `lat2` | `robust1` |
+|---|---:|---:|---:|
+| none | 0.30 | 0.41 | 0.43 |
+| gyro roll/pitch x2.5 | 0.28 | 0.45 | 0.45 |
+| latency 1 step (20 ms) | 0.17 | 0.41 | 0.41 |
+| latency 2 steps | 0.13 | 0.16 | 0.38 |
+| floor friction x1.5 | 0.18 | 0.31 | 0.35 |
+| base mass x1.15 | 0.19 | 0.37 | 0.38 |
+| push 0.6 m/s every 2 s | 0.26 | 0.36 | 0.34 (4/16 falls, 95% CI 10 to 49%) |
+
+`robust1` is `lat2` resumed for 600k steps with latency 0 to 3 steps, floor friction 0.6 to 1.6x and base mass 0.8 to 1.25x (`GO2_LAT_MAX`, `GO2_LAT_RESAMPLE`, `GO2_FRIC_RANGE`, `GO2_MASS_RANGE`). It fixes the slowdowns but loses push recovery. `robust2` (robust1 plus 0.9 m/s pushes every 2 s) had a training reward near -400 with shortening episodes, which suggests those pushes were too hard; only its baseline (0.48 m/s) and latency rows were measured (latency 2 steps: 0.42 m/s). The checkpoints are local, not in the repo.
+
+Gazebo, 5 m straight, 4 trials each (`--rl-vx 0.3 --rl-steer 1.5 --rl-wz-max 0.4`), 0 falls: `lat2` reached 3/4 (mean 0.40 m/s, max lateral 1.27 m; one trial turned 95 deg and covered 3.1 m in 60 s), `robust1` reached 4/4 (mean 0.38 m/s, max lateral 1.50 m; one trial took 35 s with 3.2 m lateral drift). Four trials each is too few to call a difference, and heading drift remains.
+
 ## NMPC vs RL walker in Gazebo
 
 Task: walk 5 m straight ahead on flat ground (goal counted within 0.25 m), 3 trials per controller, each in a fresh Gazebo. Measured from simulator ground truth.

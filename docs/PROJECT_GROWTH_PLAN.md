@@ -11,6 +11,8 @@ This repo already has the hard base: Go2 meshes, Gazebo Harmonic launch files, M
 
 ## Best Next Features
 
+_Status 2026-12-06: items 2 (moving obstacle world + `scripts/obstacle_speed_gate_go2.py`), 3 (`training/eval_gazebo.py`, `scripts/benchmark_gazebo.py`), 5 (patrol runner `scripts/patrol_go2.py`), 7 (`scripts/check_stack_go2.py`, `scripts/stack_health_go2.py`) and 10 (`foxglove` launch argument) already exist in some form; the bullets below are the original plan and have not been re-audited. The measured state is in `docs/BENCHMARKS.md`._
+
 1. **Autonomous indoor demo** — one-command launch, obstacle tracking, and map autosave done (`launch/indoor_autonomy_go2.launch.py`, `scripts/frontier_explorer_go2.py` now calls `nav2_map_server`'s `map_saver_cli` into `maps/generated/` once exploration is declared complete). GIFs are scriptable headlessly: `scripts/record_go2_gif.py` films the in-world `showcase_cam` (room world) via `ros_gz_image` and builds the GIF with `scripts/make_gif.py` (same approach as the UR3 repo). Still missing: a good-looking take -- the CHAMP backend barely translates the robot, so try `locomotion:=nmpc` (needs the camera added to Quad-SDK's `go2_room.sdf` copy).
 
 2. **Dynamic obstacle simulation**

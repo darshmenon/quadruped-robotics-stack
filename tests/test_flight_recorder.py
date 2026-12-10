@@ -84,3 +84,35 @@ def test_write_dump_roundtrip(tmp_path):
     assert head["ground_z"] == GROUND_Z and head["fall_z"] == FALL_Z
     rows = list(csv.DictReader(lines[1:]))
     assert len(rows) == len(d.rows) and "nmpc_fail" in rows[0] and "effort_max" in rows[0]
+
+
+def air_spawn_stream(total_s, fall_at=None):
+    """Robot spawns at z=3, drops to the floor (landing below fall height), stands up to 0.38, optionally falls later."""
+    t = 0.0
+    while t < total_s - 1e-9:
+        if t < 4.0:
+            z = 3.0
+        elif t < 4.6:
+            z = 3.0 - (t - 4.0) / 0.6 * (3.0 - 0.075)
+        elif t < 5.8:
+            z = 0.075                      # lying on its feet after the drop: below the fall height
+        elif t < 6.8:
+            z = 0.075 + (t - 5.8) * 0.3
+        else:
+            z = 0.38
+        if fall_at is not None and t >= fall_at:
+            z = 0.05                      # ground_z is 0 here, so 0.05 m clearance is below fall_z
+        yield t, dict(z=z, effort_max=1.0, nmpc_fail=0)
+        t += DT
+
+
+def test_air_spawn_landing_is_not_a_fall():
+    rec = fr.Recorder(window_s=10.0, post_s=2.0, ground_z=0.0, fall_z=FALL_Z)
+    dumps = [d for t, f in air_spawn_stream(30.0) if (d := rec.add(t, **f)) is not None]
+    assert dumps == []
+
+
+def test_real_fall_after_an_air_spawn_is_still_caught():
+    rec = fr.Recorder(window_s=10.0, post_s=2.0, ground_z=0.0, fall_z=FALL_Z)
+    dumps = [d for t, f in air_spawn_stream(40.0, fall_at=25.0) if (d := rec.add(t, **f)) is not None]
+    assert len(dumps) == 1 and abs(dumps[0].header["trigger_t"] - 25.0) < 0.05 and dumps[0].header["pre_s"] >= 9.5

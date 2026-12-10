@@ -1,0 +1,8 @@
+logs/mujoco_robust2/go2_mujoco_final.zip  scene=flat cmd=0.3 m/s, 16 episodes, seeds 1000..1015
+baseline           none      0          0-19   1000    9.60   0.48     100%
+gyro                 1x      0          0-19   1000    9.62   0.48     100%
+gyro                 2x      0          0-19   1000    9.88   0.49     103%
+gyro               2.5x      0          0-19   1000    9.93   0.50     103%
+latency         0 steps      0          0-19   1000    9.63   0.48     100%
+latency         1 steps      0          0-19   1000    9.65   0.48     101%
+latency         2 steps      0          0-19   1000    8.47   0.42      88%

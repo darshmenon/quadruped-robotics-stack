@@ -1,4 +1,6 @@
 #include "nmpc_controller/nmpc_controller.hpp"
+#include <cmath>
+#include <sstream>
 
 NMPCController::NMPCController(rclcpp::Node::SharedPtr node, int robot_id,
                                std::string robot_ns) {
@@ -364,6 +366,75 @@ bool NMPCController::computePlan(
         state_traj_lifted.middleCols(n_body_, n_foot_ / 2);
     foot_velocities.topRows(state_traj_lifted.rows()) =
         state_traj_lifted.middleCols(n_body_ + n_foot_ / 2, n_foot_ / 2);
+  }
+
+  // Slack ("panic") diagnostics: how far the solver had to relax the soft
+  // state bounds and soft constraints. Summed over the horizon for each solve,
+  // then reported as a mean and a worst case every 2 s, split by solve result.
+  // A failed solve can leave NaN in the decision vector, which is counted
+  // separately because it is itself informative (Ipopt -13).
+  {
+    struct SlackAcc {
+      int n = 0, nan = 0;
+      double sum = 0.0, worst_sum = 0.0, worst_one = 0.0;
+      int worst_stage = -1;
+    };
+    static SlackAcc acc_ok, acc_fail;
+    static double last_report_s = 0.0;
+
+    double solve_sum = 0.0, solve_max = 0.0;
+    int solve_stage = -1;
+    bool has_nan = false;
+    for (int i = 0; i < N_; ++i) {
+      Eigen::VectorXd s_state = mynlp_->get_slack_state_var(mynlp_->w0_, i);
+      Eigen::VectorXd s_con = mynlp_->get_slack_constraint_var(mynlp_->w0_, i);
+      for (int k = 0; k < s_state.size(); ++k) {
+        if (!std::isfinite(s_state(k))) has_nan = true;
+        else {
+          solve_sum += s_state(k);
+          if (s_state(k) > solve_max) { solve_max = s_state(k); solve_stage = i; }
+        }
+      }
+      for (int k = 0; k < s_con.size(); ++k) {
+        if (!std::isfinite(s_con(k))) has_nan = true;
+        else {
+          solve_sum += s_con(k);
+          if (s_con(k) > solve_max) { solve_max = s_con(k); solve_stage = i; }
+        }
+      }
+    }
+    SlackAcc& acc = (status == Solve_Succeeded) ? acc_ok : acc_fail;
+    acc.n++;
+    if (has_nan) {
+      acc.nan++;
+    } else {
+      acc.sum += solve_sum;
+      if (solve_sum > acc.worst_sum) acc.worst_sum = solve_sum;
+      if (solve_max > acc.worst_one) {
+        acc.worst_one = solve_max;
+        acc.worst_stage = solve_stage;
+      }
+    }
+    const double now_s = node_->get_clock()->now().seconds();
+    if (now_s - last_report_s >= 2.0) {
+      auto fmt = [](const SlackAcc& a) {
+        std::ostringstream o;
+        const int valid = a.n - a.nan;
+        o << "n=" << a.n << " nan=" << a.nan << " mean_sum="
+          << (valid > 0 ? a.sum / valid : 0.0) << " worst_sum=" << a.worst_sum
+          << " worst_one=" << a.worst_one << "@stage" << a.worst_stage;
+        return o.str();
+      };
+      RCLCPP_INFO_STREAM(node_->get_logger(),
+                         "NMPC_SLACK ok[" << fmt(acc_ok) << "] fail["
+                                          << fmt(acc_fail) << "] panic_w="
+                                          << mynlp_->panic_weights_
+                                          << " con_panic_w="
+                                          << mynlp_->constraint_panic_weights_);
+      acc_ok = SlackAcc();
+      acc_fail = SlackAcc();
+      last_report_s = now_s;
+    }
   }
 
   // Update warm start info based on solve status

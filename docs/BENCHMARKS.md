@@ -87,6 +87,8 @@ FAST-LIO2 and Point-LIO were not scored. Both target a Mid-360 or a Unitree L1, 
 
 `robust1` is `lat2` resumed for 600k steps with latency 0 to 3 steps, floor friction 0.6 to 1.6x and base mass 0.8 to 1.25x (`GO2_LAT_MAX`, `GO2_LAT_RESAMPLE`, `GO2_FRIC_RANGE`, `GO2_MASS_RANGE`). It fixes the slowdowns but loses push recovery. `robust2` (robust1 plus 0.9 m/s pushes every 2 s) had a training reward near -400 with shortening episodes, which suggests those pushes were too hard; only its baseline (0.48 m/s) and latency rows were measured (latency 2 steps: 0.42 m/s). The checkpoints are local, not in the repo.
 
+Later retrains (30 seeds per cell, rules fixed beforehand, [data/robust3_pass_rule.md](data/robust3_pass_rule.md)): `robust3` (wider friction and mass, no pushes) failed on 0.6 m/s pushes (4/30 falls against 1/30 for `lat2`), on speed at friction 0.3x and mass 1.3x, and walks at 0.49 m/s for a 0.3 command. `robust4` (`robust3` with pushes on) was far worse (28/30 falls under the push). `lat2` remains the default.
+
 Gazebo, 5 m straight, 4 trials each (`--rl-vx 0.3 --rl-steer 1.5 --rl-wz-max 0.4`), 0 falls: `lat2` reached 3/4 (mean 0.40 m/s, max lateral 1.27 m; one trial turned 95 deg and covered 3.1 m in 60 s), `robust1` reached 4/4 (mean 0.38 m/s, max lateral 1.50 m; one trial took 35 s with 3.2 m lateral drift). Four trials each is too few to call a difference, and heading drift remains.
 
 ## NMPC vs RL walker in Gazebo

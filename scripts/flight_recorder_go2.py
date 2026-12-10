@@ -4,7 +4,8 @@
     python3 scripts/flight_recorder_go2.py [--window 10] [--post 2] [--ground-z 0.1] [--fall-z 0.12] [--out training/logs/flight]
 
 Subscribes to /robot_1/state/ground_truth (base height), /robot_1/control/joint_command (largest commanded joint effort)
-and planner_failed (NMPC failure flag). A fall is the same rule the benchmark uses (benchmark_gazebo.has_fallen). On the
+and planner_failed (NMPC failure flag). A fall is the same rule the benchmark uses (benchmark_gazebo.has_fallen), counted only after the robot has stood for 1 s
+(so the landing after an air spawn is not a fall). On the
 fall it writes the window before it plus --post seconds after to <out>/<tag>.csv, with a one-line JSON header
 (trigger time, how many seconds of history really existed, ground_z, fall_z). One dump per run.
 
@@ -32,8 +33,13 @@ class Dump:
 
 
 class Recorder:
-    def __init__(self, window_s=10.0, post_s=2.0, ground_z=0.1, fall_z=0.12):
+    def __init__(self, window_s=10.0, post_s=2.0, ground_z=0.1, fall_z=0.12, stand_band=(0.20, 0.50), arm_s=1.0):
         self.window_s, self.post_s, self.ground_z, self.fall_z = window_s, post_s, ground_z, fall_z
+        # A fall only counts once the robot has stood (clearance inside stand_band for arm_s seconds). Worlds such as gap_40cm
+        # spawn the robot in the air and drop it; its landing at base height < fall_z is not a fall.
+        self.stand_band, self.arm_s = stand_band, arm_s
+        self.stand_since = None
+        self.armed = False
         self.buffer = collections.deque()
         self.t0 = None
         self.trigger_t = None
@@ -53,7 +59,16 @@ class Recorder:
             while self.buffer and t - self.buffer[0]["t"] > self.window_s:
                 self.buffer.popleft()
             z = fields.get("z")
-            if z is not None and has_fallen(z, self.ground_z, self.fall_z):
+            if z is not None and not self.armed:
+                clearance = z - self.ground_z
+                if self.stand_band[0] <= clearance <= self.stand_band[1]:
+                    if self.stand_since is None:
+                        self.stand_since = t
+                    elif t - self.stand_since >= self.arm_s:
+                        self.armed = True
+                else:
+                    self.stand_since = None
+            if self.armed and z is not None and has_fallen(z, self.ground_z, self.fall_z):
                 self.trigger_t = t
                 self.pre_rows = list(self.buffer)
         else:

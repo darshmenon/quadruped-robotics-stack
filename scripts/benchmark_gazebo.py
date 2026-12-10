@@ -43,6 +43,25 @@ def world_info(ctl, args):
     return world, ground
 
 
+def rl_launch_gains(args):
+    """p_gain/d_gain launch arguments for the RL stack. Defaults are the values the benchmark always used (20 and 1.0)."""
+    return f"p_gain:={args.rl_p_gain:g} d_gain:={args.rl_d_gain:g}"
+
+
+def rl_policy_command(args):
+    """Command line of the RL policy node. --prior-swing is added only when given, so the default run is unchanged."""
+    cmd = f"python3 -u {REPO}/scripts/rl_cmd_vel_go2_gz.py --gyro-scale 1.0 --yaw-fb 0.0"
+    if args.rl_prior_swing is not None:
+        cmd += f" --prior-swing {args.rl_prior_swing:g}"
+    return cmd + f" --model {args.model}"
+
+
+def flight_recorder_command(args, domain, ground_z):
+    """Command line of the flight recorder for one trial: same fall rule and ground height as the benchmark."""
+    return (f"python3 -u {REPO}/scripts/flight_recorder_go2.py --tag dom{domain} --ground-z {ground_z:g} "
+            f"--fall-z {args.fall_z:g}")
+
+
 def has_fallen(z, ground_z, fall_z):
     return z - ground_z < fall_z
 
@@ -178,8 +197,10 @@ def run_trial(ctl, trial, args):
             subprocess.run([sys.executable, str(REPO / "scripts/make_go2_noarm_urdf.py"), "--out", urdf], check=True)
             procs.append(spawn(f"ros2 launch {REPO}/training/launch/gazebo_rl.launch.py headless:=true urdf:={urdf} "
                                f"world:={args.rl_world} stand_duration:=9.0 enable_lidar3d:=false enable_octomap:=false "
-                               "p_gain:=20 d_gain:=1.0 mu:=1.0", f"bench_rl_gz_{d}.log"))
+                               f"{rl_launch_gains(args)} mu:=1.0", f"bench_rl_gz_{d}.log"))
         print(f"[{ctl} #{trial}] domain {d}", flush=True)
+        if args.flight_recorder:
+            procs.append(spawn(flight_recorder_command(args, d, world_info(ctl, args)[1]), f"bench_flight_{d}.log"))
 
         rclpy.init()
         node = Node("benchmark_gazebo", parameter_overrides=[Parameter("use_sim_time", Parameter.Type.BOOL, True)])
@@ -220,8 +241,7 @@ def run_trial(ctl, trial, args):
         else:
             time.sleep(args.stand_wait)
             plog = logdir / f"bench_rl_policy_{d}.log"
-            procs.append(spawn(f"python3 -u {REPO}/scripts/rl_cmd_vel_go2_gz.py --gyro-scale 1.0 --yaw-fb 0.0 --model {args.model}",
-                               plog.name))
+            procs.append(spawn(rl_policy_command(args), plog.name))
             tr = time.time()
             while "rl_cmd_vel ready" not in plog.read_text() and time.time() - tr < 300:
                 time.sleep(1.0)  # torch import can take minutes on a loaded machine
@@ -279,7 +299,7 @@ def run_trial(ctl, trial, args):
             pass
 
 
-def summarize(rows):
+def summarize(rows, rl_label="RL walker (lat2)"):
     out = ["| Controller | Trials | Reached goal | Falls | Time to goal (s) | Mean speed (m/s) | Max lateral drift (m) | Final heading change (deg) | Path / straight |",
            "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     notes = []
@@ -293,14 +313,14 @@ def summarize(rows):
             notes.append(f"{len(allr) - len(r)} of {len(allr)} {ctl} trials were taken at load >= {LOAD_LIMIT:g} and are "
                          "excluded from the row above (see the tag column of the CSV)")
         if not r:
-            out.append(f"| {dict(nmpc='Quad-SDK NMPC', rl='RL walker (lat2)', champ='CHAMP')[ctl]} | 0 valid | - | - | - | - | - | - | - |")
+            out.append(f"| {dict(nmpc='Quad-SDK NMPC', rl=rl_label, champ='CHAMP')[ctl]} | 0 valid | - | - | - | - | - | - | - |")
             continue
         ok = [x for x in r if x["reached"]]
 
         def mean(key, src=r):
             v = [float(x[key]) for x in src if x.get(key) not in (None, "") and float(x[key]) == float(x[key])]
             return f"{statistics.mean(v):.2f}" if v else "-"
-        label = dict(nmpc="Quad-SDK NMPC", rl="RL walker (lat2)", champ="CHAMP")[ctl]
+        label = dict(nmpc="Quad-SDK NMPC", rl=rl_label, champ="CHAMP")[ctl]
         eff = [float(x["path_m"]) / max(float(x["dist_m"]), 1e-6) for x in r if float(x["dist_m"]) > 0.5]
         out.append(f"| {label} | {len(r)} | {len(ok)}/{len(r)} | "
                    f"{sum(int(x['fell']) for x in r)}/{len(r)} | {mean('time_s', ok)} | {mean('mean_speed', ok or r)} | "
@@ -323,7 +343,13 @@ def main():
     ap.add_argument("--stand-wait", type=float, default=25.0, help="RL: wall seconds for the stack to come up and stand")
     ap.add_argument("--model", default=str(REPO / "training/pretrained/go2_walk_lat2/go2_flat_walk.zip"))
     ap.add_argument("--rl-vx", type=float, default=0.4)
+    ap.add_argument("--flight-recorder", action="store_true",
+                    help="run scripts/flight_recorder_go2.py next to each trial; a fall writes training/logs/flight/dom<N>_*.csv")
     ap.add_argument("--rl-steer", type=float, default=4.0)
+    ap.add_argument("--rl-p-gain", type=float, default=20.0, help="RL stack joint p_gain (default 20, what every recorded run used)")
+    ap.add_argument("--rl-d-gain", type=float, default=1.0, help="RL stack joint d_gain (default 1.0)")
+    ap.add_argument("--rl-prior-swing", type=float, default=None,
+                    help="trot-prior thigh swing passed to the policy node (default: the node's own, -0.3)")
     ap.add_argument("--rl-wz-max", type=float, default=0.6)
     ap.add_argument("--rl-world", default=str(REPO / "training/envs/go2_gz_world_open.sdf"))
     ap.add_argument("--nmpc-world", default="big_flat.sdf")
@@ -364,7 +390,7 @@ def main():
                     w.writeheader()
                     new = False
                 w.writerow(r)
-    table = summarize(rows)
+    table = summarize(rows, rl_label=f"RL walker ({Path(args.model).parent.name})")
     print("\n" + table)
     if args.md:
         Path(args.md).write_text(table + "\n")

@@ -49,11 +49,13 @@ ACT_DEFAULT = np.array([DEFAULT_QPOS[JOINTS.index(n)] for n in ACT_ORDER], dtype
 
 class RLCmdVel(Node):
     def __init__(self, model_path, trot_prior, stand_thresh, debug=False, sim_time=True, gyro_scale=1.0, yaw_fb=0.0,
-                 scan_steps=None, vecnorm=None):
+                 scan_steps=None, vecnorm=None, prior_swing=None):
         # Tick on /clock: Gazebo runs below real time in heavy worlds (~0.7x measured), and a wall-clock
         # 50 Hz loop then feeds the policy stale sensor frames and runs its gait clock too fast.
         super().__init__("rl_cmd_vel_go2_gz",
                          parameter_overrides=[Parameter("use_sim_time", Parameter.Type.BOOL, sim_time)])
+        # thigh swing of the trot prior; None keeps the training default (TROT_THIGH_SWING, -0.3)
+        self.prior_swing = TROT_THIGH_SWING if prior_swing is None else float(prior_swing)
         self.debug, self.n_js, self.n_imu, self.n_tick, self.last_a = debug, 0, 0, 0, np.zeros(12, np.float32)
         self.trot_prior, self.stand_thresh, self.gyro_scale, self.yaw_fb = trot_prior, stand_thresh, gyro_scale, yaw_fb
         d = os.path.dirname(os.path.abspath(model_path))
@@ -184,7 +186,7 @@ class RLCmdVel(Node):
         a = np.clip(a, -1.0, 1.0)
         target = ACT_DEFAULT + a * ACT_SCALE
         if self.trot_prior:
-            target[4:8] += TROT_THIGH_SWING * (swing - 0.5 * float(swing.max()))
+            target[4:8] += self.prior_swing * (swing - 0.5 * float(swing.max()))
             target[8:12] += -LIFT_SCALE * TROT_CALF_LIFT * swing
         self.prev_action = self.last_a = a.astype(np.float32)
         self._publish(target)
@@ -202,12 +204,14 @@ def main():
                     help="feed the 18-point height scan of a flight of N steps (riser H, tread TREAD, starting at x=X0, WIDTH wide) for GO2_STAIRS_VISION climbers")
     ap.add_argument("--vecnorm", default=None, help="VecNormalize pickle (default: vecnorm_final.pkl next to the model)")
     ap.add_argument("--wall-time", action="store_true", help="tick on wall-clock instead of /clock")
+    ap.add_argument("--prior-swing", type=float, default=None,
+                    help="trot-prior thigh swing in rad (negative = forward); default is the training value TROT_THIGH_SWING")
     ap.add_argument("--debug", action="store_true", help="print obs/rate diagnostics once per second")
     args, ros_args = ap.parse_known_args()
     rclpy.init(args=ros_args)
     prior = os.environ.get("GO2_TROT_PRIOR", "0") == "1" and not args.no_trot_prior
     rclpy.spin(RLCmdVel(args.model, prior, args.stand_thresh, args.debug, not args.wall_time, args.gyro_scale, args.yaw_fb,
-                         args.scan_steps, args.vecnorm))
+                         args.scan_steps, args.vecnorm, args.prior_swing))
 
 
 if __name__ == "__main__":

@@ -46,9 +46,16 @@ def _find_vecnorm(model_path):
     return None
 
 
+def scene_uses_vision(scene, environ=None):
+    """The 18-point height scan is added to the stairs scene with GO2_STAIRS_VISION=1 and to the rough scene with GO2_ROUGH_VISION=1."""
+    environ = os.environ if environ is None else environ
+    return (scene == "stairs" and environ.get("GO2_STAIRS_VISION", "0") == "1") or \
+           (scene == "rough" and environ.get("GO2_ROUGH_VISION", "0") == "1")
+
+
 def _build(scene, cmd, layout, vecnorm, wz=0.0):
     asym, hist, legs, *rest = layout
-    raw = pp._make_env(scene, (cmd, 0.0, wz), use_vision=(scene == "stairs" and os.environ.get("GO2_STAIRS_VISION", "0") == "1"), obs_history=hist,
+    raw = pp._make_env(scene, (cmd, 0.0, wz), use_vision=scene_uses_vision(scene), obs_history=hist,
                        asymmetric=asym, legs_only=legs, gait_conditioned=bool(rest and rest[0]))
     env = DummyVecEnv([lambda: Monitor(raw)])
     if vecnorm:
@@ -57,6 +64,11 @@ def _build(scene, cmd, layout, vecnorm, wz=0.0):
     core = raw
     while hasattr(core, "env"):
         core = core.env
+    # The rough scene scales its terrain by curriculum_level, which stays 0 (flat ground) when the env is built without a
+    # curriculum. GO2_EVAL_TERRAIN_LEVEL (0-1) sets it, so the evaluated rough scene really is rough.
+    lvl = os.environ.get("GO2_EVAL_TERRAIN_LEVEL")
+    if scene == "rough" and lvl is not None:
+        core.curriculum_level = float(lvl)
     return env, core
 
 
@@ -65,9 +77,12 @@ def _yaw(core):
     return float(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
 
 
-def _episodes(env, model, core, n, max_steps):
+def _episodes(env, model, core, n, max_steps, seed0=None):
+    """Per-episode (steps, dist_m, fell, turned). With seed0, episode k is reset with seed seed0 + k (default: unseeded, as before)."""
     out = []
-    for _ in range(n):
+    for k in range(n):
+        if seed0 is not None:
+            env.seed(seed0 + k)
         obs = env.reset()
         x0, y0 = pp._base_xy(core)
         x1, y1, fell, steps = x0, y0, False, 0
@@ -97,6 +112,9 @@ def main():
     ap.add_argument("--episodes", type=int, default=4)
     ap.add_argument("--max-steps", type=int, default=1000)
     ap.add_argument("--csv", default=None)
+    ap.add_argument("--seed", type=int, default=None, help="seed episode k with SEED + k (default: unseeded)")
+    ap.add_argument("--episodes-csv", default=None, help="write one row per episode (seed, steps, dist_m, fell, reached_edge)")
+    ap.add_argument("--edge-m", type=float, default=5.4, help="distance counted as reaching the rough-scene edge (limit 5.5 m)")
     args = ap.parse_args()
 
     dt = pp.SIM_DT * pp.CTRL_DECIMATION
@@ -111,7 +129,7 @@ def main():
                     try:
                         env, core = _build(scene, cmd, layout, vn, wz)
                         model = PPO.load(mp, env=env)
-                        res = _episodes(env, model, core, args.episodes, args.max_steps)
+                        res = _episodes(env, model, core, args.episodes, args.max_steps, args.seed)
                         break
                     except (AssertionError, ValueError) as e:  # obs layout mismatch
                         last = e
@@ -119,6 +137,15 @@ def main():
                 if res is None:
                     print(f"{label:<58}{scene:<7}{cmd:>5.2f}{wz:>6.2f}  no matching obs layout ({last})")
                     continue
+                if args.episodes_csv:
+                    new = not os.path.exists(args.episodes_csv)
+                    with open(args.episodes_csv, "a", newline="") as ef:
+                        ew = csv.writer(ef)
+                        if new:
+                            ew.writerow(["model", "scene", "cmd", "seed", "steps", "dist_m", "fell", "reached_edge"])
+                        for k, r in enumerate(res):
+                            ew.writerow([mp, scene, cmd, "" if args.seed is None else args.seed + k, r[0], round(r[1], 3), int(r[2]),
+                                         int((not r[2]) and r[1] >= args.edge_m)])
                 steps = np.mean([r[0] for r in res])
                 dist = np.mean([r[1] for r in res])
                 fall = 100.0 * np.mean([r[2] for r in res])

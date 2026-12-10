@@ -10,7 +10,7 @@ Simulation only. Every row says what is measured and what is not. Numbers live i
 | MuJoCo walker (PPO, trot prior) | Walks forward, 0% falls on flat ground | MuJoCo only; not validated in Gazebo |
 | Stair climbing, MuJoCo | 26/30 at 5 cm with a height scan | `docs/data/climber_eval_5cm_30ep.csv`; 10 cm unproven |
 | Terrain worlds, Gazebo (steps, gaps, rough) | Mostly does not reach the goal | NMPC solve failures (Ipopt -13), cause unknown |
-| Slippery ground | Not measured. Floor-only friction scaling below 1.0 had no effect in MuJoCo until the friction fix | Fix committed; sweep not yet run |
+| Slippery ground, MuJoCo | `lat2`: 0 falls in 30 episodes at every friction 0.2-1.5x; speed 59% of normal at 0.2x, 88% at 0.3x. robust4 nearly stalls at 0.5x and below | `docs/data/friction_sweep.csv`; MuJoCo only, flat ground, cmd 0.3 m/s |
 | Arm and gripper | Reach reward has never trained | CHANGELOG |
 | Hardware | None | Everything here is simulation |
 

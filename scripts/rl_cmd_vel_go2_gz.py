@@ -53,13 +53,13 @@ class RLCmdVel(Node):
     def __init__(self, model_path, trot_prior, stand_thresh, debug=False, sim_time=True, gyro_scale=1.0, yaw_fb=0.0,
                  scan_steps=None, vecnorm=None, prior_swing=None,
                  speed_table=None, scale_prior=False):
-        self.scale_prior = scale_prior
         # Tick on /clock: Gazebo runs below real time in heavy worlds (~0.7x measured), and a wall-clock
         # 50 Hz loop then feeds the policy stale sensor frames and runs its gait clock too fast.
         super().__init__("rl_cmd_vel_go2_gz",
                          parameter_overrides=[Parameter("use_sim_time", Parameter.Type.BOOL, sim_time)])
         # thigh swing of the trot prior; None keeps the training default (TROT_THIGH_SWING, -0.3)
         self.prior_swing = TROT_THIGH_SWING if prior_swing is None else float(prior_swing)
+        self.scale_prior = scale_prior
         self.speed_table = load_table(speed_table) if speed_table else None
         self.debug, self.n_js, self.n_imu, self.n_tick, self.last_a = debug, 0, 0, 0, np.zeros(12, np.float32)
         self.trot_prior, self.stand_thresh, self.gyro_scale, self.yaw_fb = trot_prior, stand_thresh, gyro_scale, yaw_fb

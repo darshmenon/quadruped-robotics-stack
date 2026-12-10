@@ -230,6 +230,23 @@ SOFT_LIMIT_MARGIN = 0.05    # rad inside hard range before penalty starts
 GAIT_SYMMETRY_WEIGHT = 0.15 # LocoTouch-style diagonal pair agreement (--gait)
 
 
+def wide_trot_offset(cmd, swing_s, thigh_swing=TROT_THIGH_SWING, lift_scale=1.0):
+    """(12,) trot prior of a GO2_WIDE_CMD=1 walker for command (vx, vy, wz), actuator order [hips, thighs, calves].
+
+    Per-side stride gain: forward speed sets both sides, yaw adds to the right side and subtracts from the left (CCW turn
+    = right legs stride further; at vx=0 the left side reverses, which turns the body in place). Calf lift follows |gain|
+    so a stopped command lifts nothing.
+    """
+    off = np.zeros(12, dtype=np.float32)
+    g_lin = float(cmd[0]) / PRIOR_FULL_SPEED
+    g_yaw = float(cmd[2]) / WIDE_CMD_MAX_WZ * YAW_STRIDE_GAIN
+    g = np.array([g_lin - g_yaw, g_lin + g_yaw, g_lin - g_yaw, g_lin + g_yaw])  # FL FR RL RR
+    g = np.clip(g, -YAW_STRIDE_GAIN, YAW_STRIDE_GAIN).astype(np.float32)
+    off[4:8] = thigh_swing * (swing_s - 0.5 * float(np.max(swing_s))) * g
+    off[8:12] = -lift_scale * TROT_CALF_LIFT * swing_s * np.clip(np.abs(g), 0.0, 1.0)
+    return off
+
+
 class Go2MujocoEnv(gym.Env):
     metadata = {"render_modes": ["human", "rgb_array"]}
 
@@ -499,17 +516,7 @@ class Go2MujocoEnv(gym.Env):
         off = np.zeros(12, dtype=np.float32)
         if self.trot_prior:
             if self.wide_cmd:
-                # Per-side stride gain: forward speed sets both sides, yaw adds to the right side and
-                # subtracts from the left (CCW turn = right legs stride further; at vx=0 the left side
-                # reverses, which turns the body in place). Calf lift follows |gain| so a stopped
-                # command lifts nothing.
-                g_lin = float(self.cmd[0]) / PRIOR_FULL_SPEED
-                g_yaw = float(self.cmd[2]) / WIDE_CMD_MAX_WZ * YAW_STRIDE_GAIN
-                g = np.array([g_lin - g_yaw, g_lin + g_yaw, g_lin - g_yaw, g_lin + g_yaw])  # FL FR RL RR
-                g = np.clip(g, -YAW_STRIDE_GAIN, YAW_STRIDE_GAIN).astype(np.float32)
-                swing_ref = self._swing_s - 0.5 * float(np.max(self._swing_s))
-                off[4:8] = TROT_THIGH_SWING * swing_ref * g
-                off[8:12] = -self.lift_scale * TROT_CALF_LIFT * self._swing_s * np.clip(np.abs(g), 0.0, 1.0)
+                off = wide_trot_offset(self.cmd, self._swing_s, TROT_THIGH_SWING, self.lift_scale)
             else:
                 off[4:8] = TROT_THIGH_SWING * (self._swing_s - 0.5 * float(np.max(self._swing_s)))
                 off[8:12] = -self.lift_scale * TROT_CALF_LIFT * self._swing_s

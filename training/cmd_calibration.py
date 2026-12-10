@@ -22,6 +22,11 @@ def load_table(path):
     return achieved, cmds
 
 
+def holds_stand(cmd, thresh, can_turn):
+    """Whether the bridge holds the stand pose for (vx, vy, wz). With can_turn, a yaw rate of thresh or more also moves."""
+    return abs(cmd[0]) < thresh and not (can_turn and abs(cmd[2]) >= thresh)
+
+
 def calibrated(vx, table):
     if vx <= 0.0:
         return float(vx)

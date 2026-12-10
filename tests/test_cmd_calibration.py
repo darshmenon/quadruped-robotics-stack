@@ -31,3 +31,10 @@ def test_holds_the_largest_command_and_passes_zero_and_reverse(tmp_path):
 def test_rejects_a_table_that_cannot_be_inverted(tmp_path):
     with pytest.raises(ValueError):
         cc.load_table(sweep(tmp_path, [(0.2, 0.0, 0.3), (0.3, 0.0, 0.2)]))
+
+
+def test_stand_hold_keeps_the_old_rule_unless_turning_is_allowed():
+    assert cc.holds_stand((0.0, 0.0, 0.4), 0.05, can_turn=False)
+    assert not cc.holds_stand((0.0, 0.0, -0.4), 0.05, can_turn=True)
+    assert cc.holds_stand((0.0, 0.2, 0.0), 0.05, can_turn=True)
+    assert not cc.holds_stand((0.2, 0.0, 0.0), 0.05, can_turn=False)

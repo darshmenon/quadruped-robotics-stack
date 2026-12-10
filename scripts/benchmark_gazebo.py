@@ -53,6 +53,8 @@ def rl_policy_command(args):
     cmd = f"python3 -u {REPO}/scripts/rl_cmd_vel_go2_gz.py --gyro-scale 1.0 --yaw-fb 0.0"
     if args.rl_prior_swing is not None:
         cmd += f" --prior-swing {args.rl_prior_swing:g}"
+    if getattr(args, "rl_scale_prior", False):
+        cmd += " --scale-prior"
     return cmd + f" --model {args.model}"
 
 
@@ -348,6 +350,7 @@ def main():
     ap.add_argument("--rl-steer", type=float, default=4.0)
     ap.add_argument("--rl-p-gain", type=float, default=20.0, help="RL stack joint p_gain (default 20, what every recorded run used)")
     ap.add_argument("--rl-d-gain", type=float, default=1.0, help="RL stack joint d_gain (default 1.0)")
+    ap.add_argument("--rl-scale-prior", action="store_true", help="pass --scale-prior to the RL policy node")
     ap.add_argument("--rl-prior-swing", type=float, default=None,
                     help="trot-prior thigh swing passed to the policy node (default: the node's own, -0.3)")
     ap.add_argument("--rl-wz-max", type=float, default=0.6)

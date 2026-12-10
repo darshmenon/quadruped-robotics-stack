@@ -12,10 +12,10 @@ GO2_TROT_PRIOR=1 (the prior is applied here exactly as Go2MujocoEnv.step does):
 Rebuilds Go2MujocoEnv._get_obs (legs-only 45-d + 9 gait feats, 5-frame history) from
 /joint_states + /imu/data and normalises with the sibling vecnorm_final.pkl.
 
-Limits: /cmd_vel with |vx| below --stand-thresh holds the stand pose, so turning or stepping sideways in place does
-not work here. The trot prior is applied at full forward strength whatever the command. A walker trained with
-GO2_WIDE_CMD=1 (go2_walk_lat2) saw the prior scaled by vx and wz instead, so this node matches its training only at
-vx = 0.3 m/s with no yaw command; elsewhere its speed and turning can differ from MuJoCo.
+Limits: by default /cmd_vel with |vx| below --stand-thresh holds the stand pose, and the trot prior is applied at full
+forward strength whatever the command. A walker trained with GO2_WIDE_CMD=1 (go2_walk_lat2) saw the prior scaled by vx
+and wz; --scale-prior matches that training and also lets a yaw-only command turn in place. Sideways-only commands still
+hold the stand.
 """
 import argparse
 import os
@@ -35,9 +35,9 @@ from std_msgs.msg import Float64
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "training"))
 from envs.go2_mujoco_env import (  # noqa: E402  (before stable_baselines3: import order segfaults mujoco)
     ACT_SCALE, DEFAULT_QPOS, GAIT_CONTACT_KAPPA, GAIT_FOOTSWING_RANGE, GAIT_FREQ_RANGE,
-    GAIT_PRESETS, TROT_CALF_LIFT, TROT_THIGH_SWING)
+    GAIT_PRESETS, TROT_CALF_LIFT, TROT_THIGH_SWING, wide_trot_offset)
 import train_curriculum as tc  # noqa: E402,F401  (registers AsymmetricActorCriticPolicy)
-from cmd_calibration import calibrated, load_table  # noqa: E402
+from cmd_calibration import calibrated, holds_stand, load_table  # noqa: E402
 from stable_baselines3 import PPO  # noqa: E402
 
 CTRL_DT = 0.02
@@ -52,7 +52,8 @@ ACT_DEFAULT = np.array([DEFAULT_QPOS[JOINTS.index(n)] for n in ACT_ORDER], dtype
 class RLCmdVel(Node):
     def __init__(self, model_path, trot_prior, stand_thresh, debug=False, sim_time=True, gyro_scale=1.0, yaw_fb=0.0,
                  scan_steps=None, vecnorm=None, prior_swing=None,
-                 speed_table=None):
+                 speed_table=None, scale_prior=False):
+        self.scale_prior = scale_prior
         # Tick on /clock: Gazebo runs below real time in heavy worlds (~0.7x measured), and a wall-clock
         # 50 Hz loop then feeds the policy stale sensor frames and runs its gait clock too fast.
         super().__init__("rl_cmd_vel_go2_gz",
@@ -144,15 +145,20 @@ class RLCmdVel(Node):
                 swing[i] = np.sin(2 * np.pi * (warped - 0.5))
         return clocks, swing
 
+    def _policy_cmd(self):
+        """The velocity command the policy is given: forward speed rescaled by --speed-table if set."""
+        cmd = self.cmd.copy()
+        if self.speed_table:  # ask the policy for the command that actually produces the requested speed
+            cmd[0] = calibrated(float(cmd[0]), self.speed_table)
+        return cmd
+
     def _obs(self, clocks):
         w, x, y, z = self.quat
         gravity = np.array([2 * (-z * x - w * y), -2 * (z * y - w * x), 1 - 2 * (w * w + z * z)], np.float32)
         freq_n = (self.gait_cmd[0] - GAIT_FREQ_RANGE[0]) / (GAIT_FREQ_RANGE[1] - GAIT_FREQ_RANGE[0] + 1e-6)
         feat = np.array([freq_n, self.gait_cmd[1], self.gait_cmd[2], self.gait_cmd[3],
                          self.gait_cmd[4] / GAIT_FOOTSWING_RANGE[1]], np.float32)
-        cmd = self.cmd.copy()
-        if self.speed_table:  # ask the policy for the command that actually produces the requested speed
-            cmd[0] = calibrated(float(cmd[0]), self.speed_table)
+        cmd = self._policy_cmd()
         if self.yaw_fb:  # P feedback on yaw rate: the policy's left bias / weak turn authority is corrected here
             cmd[2] = np.clip(cmd[2] + self.yaw_fb * (cmd[2] - self.ang_vel[2]), -0.6, 0.6)
         o = np.concatenate([self.ang_vel * 0.25, gravity, cmd * np.array([2.0, 2.0, 0.25], np.float32),
@@ -166,7 +172,7 @@ class RLCmdVel(Node):
     def _tick(self):
         if not (self.have_js and self.have_imu):
             return
-        if abs(self.cmd[0]) < self.stand_thresh:  # untrained region: hold the stand pose
+        if holds_stand(self.cmd, self.stand_thresh, self.scale_prior):  # untrained region: hold the stand pose
             self.hist.clear()
             self.prev_action[:] = 0.0
             self._publish(ACT_DEFAULT)
@@ -191,7 +197,9 @@ class RLCmdVel(Node):
             a = self.pol.action_net(self.pol.mlp_extractor.policy_net(t))[0].numpy()
         a = np.clip(a, -1.0, 1.0)
         target = ACT_DEFAULT + a * ACT_SCALE
-        if self.trot_prior:
+        if self.trot_prior and self.scale_prior:
+            target += wide_trot_offset(self._policy_cmd(), swing, self.prior_swing, LIFT_SCALE)
+        elif self.trot_prior:
             target[4:8] += self.prior_swing * (swing - 0.5 * float(swing.max()))
             target[8:12] += -LIFT_SCALE * TROT_CALF_LIFT * swing
         self.prev_action = self.last_a = a.astype(np.float32)
@@ -214,13 +222,15 @@ def main():
                     help="trot-prior thigh swing in rad (negative = forward); default is the training value TROT_THIGH_SWING")
     ap.add_argument("--speed-table", default=None,
                     help="eval_checkpoints.py speed sweep CSV of this model; forward commands are rescaled with it (off by default)")
+    ap.add_argument("--scale-prior", action="store_true",
+                    help="scale the trot prior with vx and wz as GO2_WIDE_CMD=1 training does (off by default)")
     ap.add_argument("--debug", action="store_true", help="print obs/rate diagnostics once per second")
     args, ros_args = ap.parse_known_args()
     rclpy.init(args=ros_args)
     prior = os.environ.get("GO2_TROT_PRIOR", "0") == "1" and not args.no_trot_prior
     rclpy.spin(RLCmdVel(args.model, prior, args.stand_thresh, args.debug, not args.wall_time, args.gyro_scale, args.yaw_fb,
                          args.scan_steps, args.vecnorm, args.prior_swing,
-                         args.speed_table))
+                         args.speed_table, args.scale_prior))
 
 
 if __name__ == "__main__":

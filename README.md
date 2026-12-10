@@ -1,42 +1,101 @@
+<div align="center">
+
 # quadruped-robotics-stack
+
+### RL · NMPC · CHAMP · SLAM · Nav2
 
 ![ROS2](https://img.shields.io/badge/ROS2-Humble-blue.svg)
 ![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic-orange.svg)
 ![MuJoCo](https://img.shields.io/badge/MuJoCo-3.1-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)
 
-![Go2 walking under Quad-SDK NMPC control](docs/images/go2_walking.gif)
+<img src="docs/images/go2_walking.gif" alt="Go2 walking under Quad-SDK NMPC control" width="600">
 
-A ROS2 + Gazebo + MuJoCo workspace for simulating and walking quadruped robots, with three interchangeable locomotion backends (RL, CHAMP, Quad-SDK NMPC) and an RL training pipeline on top. One PPO policy trained in MuJoCo also runs in Gazebo; Gazebo vs Quad-SDK NMPC numbers are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+<sub>Go2 under Quad-SDK NMPC control in Gazebo</sub>
 
-**What works**
-- **RL locomotion:** PPO trained in MuJoCo (the walker is a residual on a gait-clock trot prior). Also fall recovery, an asymmetric critic with a staged curriculum, HL navigation, and a rough-terrain vision pipeline (evaluated once, no blind/sighted gap found). See [RL Policy Training](#rl-policy-training).
-- **Quad-SDK NMPC:** the Go2 config (real URDF/meshes, simulation only) plans a path, solves NMPC with a median cycle of about 20 ms (p95 about 67 ms on a lightly loaded machine; from the `LocalPlanner took` log lines described in docs/BENCHMARKS.md, not a data file), and walks a 5 m flat-ground goal at about 0.63 m/s in Gazebo. See [Quad-SDK](#quad-sdk-nmpc-locomotion--go2-walks) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
-- **CHAMP:** kinematic gait engine for quick walking. The Go2 launch is the default SLAM backend; its gait is not tuned to Go2's physics. The standalone generic-robot setup does not run end to end on Gazebo Harmonic.
-- **SLAM & mapping:** 2D SLAM Toolbox and 3D LiDAR RTAB-Map with frontier exploration, on CHAMP. An NMPC option exists but is unmeasured, and its 2026-08-27 room-world run did not walk ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)). See [SLAM & Autonomy](#slam--autonomy).
-- **Worlds:** stairs and ledges, indoor autonomy, arena, warehouse and moving obstacles, each one launch command.
-- **Weights:** local SB3 `.zip` checkpoints plus downloadable Isaac/rsl_rl/Genesis `.pt` files ([docs/PRETRAINED.md](docs/PRETRAINED.md)).
-- **Papers:** 14 PDFs in [docs/papers/](docs/papers/README.md).
-
-**Go2 is the only robot set up end to end** (real URDF and meshes, native gz-sim, CHAMP and Quad-SDK backends). The other `urdf/*_config/` folders are CHAMP stubs from upstream examples that reference unvendored ROS1 `*_description` packages, so they don't spawn as-is.
-
-**Walking (RL, `go2_walk_lat2`)**
-
-| Walking | Rotating in place |
-|---|---|
-| ![Go2 walking in MuJoCo](docs/images/go2_mujoco_plain_walk.gif) | ![Go2 rotating in place in MuJoCo](docs/images/go2_mujoco_plain_spin.gif) |
-
-**Climbing (RL + height scan, MuJoCo)**
-
-| Four 5 cm steps | Four 3 cm steps |
-|---|---|
-| ![Go2 climbing four 5 cm steps in MuJoCo](docs/images/go2_mujoco_window_climb_h05.gif) | ![Go2 climbing four 3 cm steps in MuJoCo](docs/images/go2_mujoco_climb_h03.gif) |
-
-The 5 cm clip is the best of 3 live attempts; it was recorded with a different policy run than the checkpoint measured below, and an earlier note says a later re-evaluation of that policy fell every time. Measured in MuJoCo (simulation only, deterministic actions, `scripts/eval_climber_mujoco.py`, `docs/data/climber_eval.csv`): the 3 cm height-scan climber reached the top platform in 10 of 10 episodes (seeds 0-9) with 0 falls and 0 stalls. Demo command for the clip: `python3 training/office_demo.py --steps --cam side --record out.mp4`. Details: [Walking](#walking-policies), [Step climbing](#step-climbing-in-progress).
+</div>
 
 ---
 
-## Table of Contents
+**Walk a simulated Unitree Go2 with a learned policy, an NMPC planner or a gait engine, in one ROS 2 workspace.** You choose the parts:
+
+| | Options |
+|---|---|
+| Locomotion | PPO policy (trained in MuJoCo), Quad-SDK NMPC, CHAMP gait engine |
+| Simulator | MuJoCo, Gazebo Harmonic, Isaac Gym (training only) |
+| Mapping & navigation | SLAM Toolbox, RTAB-Map 3D lidar, frontier exploration, Nav2 |
+| Worlds | stairs and ledges, indoor room, arena, warehouse, moving obstacles |
+| Add-ons | step climbing, fall recovery, 5-DOF arm (not yet useful), LLM commander |
+
+```bash
+ros2 launch launch/slam3d_go2.launch.py headless:=true explore:=true   # map a room (after Setup)
+./scripts/walk_quadsdk_go2.sh                                          # NMPC walk to a goal (extra setup below)
+```
+
+Everything here is simulation: nothing has been validated on a real robot. Measured results come with their sources, and failures stay in the write-up: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+---
+
+## Demos
+
+**Walking (RL, `go2_walk_lat2`, MuJoCo)**
+
+| Walking | Rotating in place |
+|:---:|:---:|
+| ![Go2 walking in MuJoCo](docs/images/go2_mujoco_plain_walk.gif) | ![Go2 rotating in place in MuJoCo](docs/images/go2_mujoco_plain_spin.gif) |
+
+**Step climbing (RL + height scan, MuJoCo)**
+
+| Four 5 cm steps | Four 3 cm steps |
+|:---:|:---:|
+| ![Go2 climbing four 5 cm steps in MuJoCo](docs/images/go2_mujoco_window_climb_h05.gif) | ![Go2 climbing four 3 cm steps in MuJoCo](docs/images/go2_mujoco_climb_h03.gif) |
+
+<sub>The 3 cm climber reached the top in 10 of 10 evaluation episodes. The 5 cm clip is the best of 3 live attempts, recorded with a different policy run than the measured 5 cm checkpoint, and an earlier note says a later re-evaluation of that policy fell every time. Numbers: [Step climbing](#step-climbing-in-progress). Demo command: `python3 training/office_demo.py --steps --cam side --record out.mp4`.</sub>
+
+**Mapping (3D lidar SLAM, CHAMP)**
+
+<p align="center"><img src="docs/images/go2_slam3d_rtabmap.gif" alt="Go2 3D LiDAR SLAM with RTAB-Map in RViz" width="600"></p>
+
+---
+
+## How It Fits Together
+
+```mermaid
+flowchart LR
+    GOAL["Goal point"] --> NMPC["Quad-SDK<br/>planner + NMPC"]
+    CMD["/cmd_vel<br/>teleop · Nav2 · explorer"] --> CHAMP["CHAMP gait engine"]
+    CMD --> RL["RL policy"]
+    TRAIN["PPO training<br/>MuJoCo"] -- weights --> RL
+    NMPC --> GZ["Go2 in Gazebo Harmonic"]
+    CHAMP --> GZ
+    RL --> GZ
+    GZ -- "lidar · odom" --> SLAM["SLAM + mapping"]
+```
+
+---
+
+## What Works
+
+| Part | State |
+|---|---|
+| **RL walking** | Trot-prior PPO walker runs in MuJoCo and Gazebo; reliable turning only in place. [Details](#walking-policies) |
+| **RL step climbing** | 3 cm and 5 cm steps in MuJoCo; partial in Gazebo. [Details](#step-climbing-in-progress) |
+| **Quad-SDK NMPC** | Walks a 5 m flat-ground goal at about 0.63 m/s; median solve cycle about 20 ms (p95 about 67 ms, lightly loaded machine, from log lines). Terrain is partial. [Details](#quad-sdk-nmpc-locomotion--go2-walks) |
+| **CHAMP** | Default SLAM backend on Go2; gait not tuned to Go2's physics. The generic-robot setup does not run end to end on Harmonic. |
+| **SLAM** | 2D and 3D mapping with frontier exploration on CHAMP. The NMPC option is unmeasured, and its 2026-08-27 room run did not walk. [Details](#slam--autonomy) |
+| **Weights** | SB3 `.zip` checkpoints plus downloadable `.pt` files. [docs/PRETRAINED.md](docs/PRETRAINED.md) |
+| **Papers** | 14 PDFs in [docs/papers/](docs/papers/README.md) |
+
+**Go2 is the only robot set up end to end** (real URDF and meshes). The other `urdf/*_config/` folders are CHAMP stubs and don't spawn as-is.
+
+---
+
+<details>
+<summary><strong>Table of Contents</strong></summary>
+
+- [Demos](#demos)
+- [How It Fits Together](#how-it-fits-together)
+- [What Works](#what-works)
 - [Repository Structure](#repository-structure)
 - [Setup](#setup)
 - [Quick Start](#quick-start)
@@ -56,6 +115,8 @@ The 5 cm clip is the best of 3 live attempts; it was recorded with a different p
 - [Roadmap](#roadmap)
 - [Additional Docs](#additional-docs)
 - [References](#references)
+
+</details>
 
 ---
 
@@ -84,10 +145,12 @@ quadruped-robotics-stack/
 - NVIDIA GPU with 10GB+ VRAM for RL training
 
 ```bash
-cd ros2
+git clone https://github.com/darshmenon/quadruped-robotics-stack.git
+cd quadruped-robotics-stack/ros2
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install --cmake-args -DBUILD_TESTING=OFF
 source install/setup.bash
+cd ..    # launch commands below run from the repo root
 ```
 
 ---

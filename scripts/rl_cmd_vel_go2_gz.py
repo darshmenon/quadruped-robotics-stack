@@ -36,6 +36,7 @@ from envs.go2_mujoco_env import (  # noqa: E402  (before stable_baselines3: impo
     ACT_SCALE, DEFAULT_QPOS, GAIT_CONTACT_KAPPA, GAIT_FOOTSWING_RANGE, GAIT_FREQ_RANGE,
     GAIT_PRESETS, TROT_CALF_LIFT, TROT_THIGH_SWING)
 import train_curriculum as tc  # noqa: E402,F401  (registers AsymmetricActorCriticPolicy)
+from cmd_calibration import calibrated, load_table  # noqa: E402
 from stable_baselines3 import PPO  # noqa: E402
 
 CTRL_DT = 0.02
@@ -49,13 +50,15 @@ ACT_DEFAULT = np.array([DEFAULT_QPOS[JOINTS.index(n)] for n in ACT_ORDER], dtype
 
 class RLCmdVel(Node):
     def __init__(self, model_path, trot_prior, stand_thresh, debug=False, sim_time=True, gyro_scale=1.0, yaw_fb=0.0,
-                 scan_steps=None, vecnorm=None, prior_swing=None):
+                 scan_steps=None, vecnorm=None, prior_swing=None,
+                 speed_table=None):
         # Tick on /clock: Gazebo runs below real time in heavy worlds (~0.7x measured), and a wall-clock
         # 50 Hz loop then feeds the policy stale sensor frames and runs its gait clock too fast.
         super().__init__("rl_cmd_vel_go2_gz",
                          parameter_overrides=[Parameter("use_sim_time", Parameter.Type.BOOL, sim_time)])
         # thigh swing of the trot prior; None keeps the training default (TROT_THIGH_SWING, -0.3)
         self.prior_swing = TROT_THIGH_SWING if prior_swing is None else float(prior_swing)
+        self.speed_table = load_table(speed_table) if speed_table else None
         self.debug, self.n_js, self.n_imu, self.n_tick, self.last_a = debug, 0, 0, 0, np.zeros(12, np.float32)
         self.trot_prior, self.stand_thresh, self.gyro_scale, self.yaw_fb = trot_prior, stand_thresh, gyro_scale, yaw_fb
         d = os.path.dirname(os.path.abspath(model_path))
@@ -147,6 +150,8 @@ class RLCmdVel(Node):
         feat = np.array([freq_n, self.gait_cmd[1], self.gait_cmd[2], self.gait_cmd[3],
                          self.gait_cmd[4] / GAIT_FOOTSWING_RANGE[1]], np.float32)
         cmd = self.cmd.copy()
+        if self.speed_table:  # ask the policy for the command that actually produces the requested speed
+            cmd[0] = calibrated(float(cmd[0]), self.speed_table)
         if self.yaw_fb:  # P feedback on yaw rate: the policy's left bias / weak turn authority is corrected here
             cmd[2] = np.clip(cmd[2] + self.yaw_fb * (cmd[2] - self.ang_vel[2]), -0.6, 0.6)
         o = np.concatenate([self.ang_vel * 0.25, gravity, cmd * np.array([2.0, 2.0, 0.25], np.float32),
@@ -206,12 +211,15 @@ def main():
     ap.add_argument("--wall-time", action="store_true", help="tick on wall-clock instead of /clock")
     ap.add_argument("--prior-swing", type=float, default=None,
                     help="trot-prior thigh swing in rad (negative = forward); default is the training value TROT_THIGH_SWING")
+    ap.add_argument("--speed-table", default=None,
+                    help="eval_checkpoints.py speed sweep CSV of this model; forward commands are rescaled with it (off by default)")
     ap.add_argument("--debug", action="store_true", help="print obs/rate diagnostics once per second")
     args, ros_args = ap.parse_known_args()
     rclpy.init(args=ros_args)
     prior = os.environ.get("GO2_TROT_PRIOR", "0") == "1" and not args.no_trot_prior
     rclpy.spin(RLCmdVel(args.model, prior, args.stand_thresh, args.debug, not args.wall_time, args.gyro_scale, args.yaw_fb,
-                         args.scan_steps, args.vecnorm, args.prior_swing))
+                         args.scan_steps, args.vecnorm, args.prior_swing,
+                         args.speed_table))
 
 
 if __name__ == "__main__":

@@ -12,9 +12,10 @@ GO2_TROT_PRIOR=1 (the prior is applied here exactly as Go2MujocoEnv.step does):
 Rebuilds Go2MujocoEnv._get_obs (legs-only 45-d + 9 gait feats, 5-frame history) from
 /joint_states + /imu/data and normalises with the sibling vecnorm_final.pkl.
 
-Limits: the walker was only trained on forward commands (vx ~0.25-0.45, vy/wz ~0 at curriculum
-level 0.02), so /cmd_vel angular.z / linear.y are passed through but not followed; |vx| below
---stand-thresh holds the stand pose.
+Limits: /cmd_vel with |vx| below --stand-thresh holds the stand pose, so turning or stepping sideways in place does
+not work here. The trot prior is applied at full forward strength whatever the command. A walker trained with
+GO2_WIDE_CMD=1 (go2_walk_lat2) saw the prior scaled by vx and wz instead, so this node matches its training only at
+vx = 0.3 m/s with no yaw command; elsewhere its speed and turning can differ from MuJoCo.
 """
 import argparse
 import os

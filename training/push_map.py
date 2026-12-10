@@ -22,11 +22,11 @@ WARMUP_STEPS = 150   # 3 s at 50 Hz, plus 0..49 more
 AFTER_STEPS = 150    # a fall within 3 s of the push counts against it
 
 
-def load(path, cmd):
+def load(path, cmd, scene="flat"):
     vecnorm = ec._find_vecnorm(path)
     for layout in ec.LAYOUTS:
         try:
-            env, core = ec._build("flat", cmd, layout, vecnorm)
+            env, core = ec._build(scene, cmd, layout, vecnorm)
             return env, core, PPO.load(path, env=env)
         except (AssertionError, ValueError):
             pass
@@ -66,6 +66,7 @@ def trial(env, model, core, seed, speed, direction_deg, warmup=WARMUP_STEPS, jit
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", nargs="+", required=True)
+    ap.add_argument("--scene", default="flat", choices=["flat", "stairs", "rough"], help="rough needs GO2_EVAL_TERRAIN_LEVEL (0-1)")
     ap.add_argument("--cmd", type=float, default=0.3)
     ap.add_argument("--speeds", type=float, nargs="+", default=[0.0, 0.3, 0.45, 0.6])
     ap.add_argument("--directions", type=float, nargs="+", default=[0, 45, 90, 135, 180, 225, 270, 315])
@@ -78,7 +79,7 @@ def main():
 
     rows = []
     for path in a.models:
-        env, core, model = load(path, a.cmd)
+        env, core, model = load(path, a.cmd, a.scene)
         name = os.path.basename(os.path.dirname(path))
         for speed in a.speeds:
             for direction in a.directions if speed else [0]:

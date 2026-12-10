@@ -1,0 +1,9 @@
+model,scene,cmd,wz,fall_pct,steps,dist_m,vx,wz_act,layout
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.1,0.0,0.0,1000.0,0.6201465434003407,0.031007327170017036,0.02325207803537717,"(True, 5, True, True)"
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.15,0.0,0.0,1000.0,1.3396732771500126,0.06698366385750062,0.06554938376593206,"(True, 5, True, True)"
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.2,0.0,0.0,1000.0,5.046304268362919,0.25231521341814594,0.04002277926860958,"(True, 5, True, True)"
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.25,0.0,0.0,1000.0,7.256635753404788,0.3628317876702394,0.010043745865815298,"(True, 5, True, True)"
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.3,0.0,0.0,1000.0,8.199649219980929,0.40998246099904645,-0.04170885556135266,"(True, 5, True, True)"
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.35,0.0,0.0,1000.0,8.98131113027851,0.4490655565139255,-0.06015002359443246,"(True, 5, True, True)"
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.4,0.0,0.0,1000.0,9.95303113645013,0.4976515568225065,-0.06764244238124247,"(True, 5, True, True)"
+training/pretrained/go2_walk_lat2/go2_flat_walk.zip,flat,0.5,0.0,0.0,1000.0,11.620843346974965,0.5810421673487483,-0.05666492573396896,"(True, 5, True, True)"

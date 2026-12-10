@@ -2,7 +2,14 @@
 
 Everything is paused. Simulation only.
 
+## Done 2026-12-10 (second half)
+- Friction sweep finished: `docs/data/friction_sweep.csv`; push timing: `docs/data/push_timing.csv`.
+- Speed rescale verified in MuJoCo: targets 0.1/0.2/0.3/0.4 gave 0.09/0.23/0.31/0.41 m/s, 0 falls (table `docs/data/walk_tracking_lat2_widecmd.csv`). Not yet tried in Gazebo.
+- Push map `--scene` option.
+- 3D map: first CHAMP run in the outdoor world gave a noisy 60 m disc, robot fell 55+ times; exports in /tmp/go2_rtabmap/export, not in the repo.
+
 ## Paused (resume, do not restart)
+(The friction sweep is done; nothing is paused now.)
 - Friction sweep: `eval_robustness.py`, three walkers (lat2, robust3, robust4), friction 0.2 0.3 0.4 0.5 0.7 1.5x, 30 episodes, seed 7000, output `docs/data/friction_sweep.csv`. Processes 247639 (shell) and 278757 (python) are stopped with SIGSTOP; resume with `kill -CONT 247639 278757`. If the machine rebooted, rerun it.
 
 ## Done today, not yet committed

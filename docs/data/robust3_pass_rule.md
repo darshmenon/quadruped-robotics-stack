@@ -48,3 +48,29 @@ Seeds 5000-5029, speed vs own unperturbed in brackets, falls out of 30.
 robust4 is clearly worse than robust3 despite training with pushes on. Weights are finite and normal. Both runs that
 trained with strong pushes near curriculum 0.85 (robust2, robust4) ended with negative training reward and more falls;
 the cause is not established. lat2 stays the default walker.
+
+## Push-direction pass rule (written 2026-12-10, before any retrain)
+
+From `docs/data/push_timing.csv` (0.6 m/s, one push, 8 directions, seeds 6000-6011, warmups 75, 100, 150, 300).
+Not a reason to retrain yet. lat2 stays the default.
+
+What the file shows:
+- Speed at the push does not explain it. robust4's forward speed just before the push is about 0.50 m/s for falls and for survivals, and it does not rise at the later warmups. lat2 stays near 0.43 m/s and does not fall (0/384).
+- Gait phase does not explain it. Fall rate by phase quarter is about 6-12%.
+- Direction does. 270 deg (to the robot's right) is 20/48 across the four warmups, about 4-6 of 12 at every warmup. 45 through 225 deg are 0/48. Survivors of a 270 deg push still lose the gait: mean progress reward 0.65 and stall -0.18, against 0.92 and about 0 for a 90 deg (left) push.
+- The rise from 5/96 at warmup 75 to 13/96 at warmup 300 is not more rightward falls. It is extra falls at 0 deg (1, then 5) and 315 deg (0, then 3).
+
+A later candidate PASSES only if all hold on this same protocol (flat, cmd 0.3, `GO2_TROT_PRIOR=1`, `GO2_WIDE_CMD=1`):
+1. 270 deg: at most 2 falls in each warmup's 12 seeds (lat2 has 0; 2 is the same margin as rule 1 above);
+2. 0 deg and 315 deg: the warmup-300 cell has no more falls than the warmup-75 cell;
+3. every other direction and warmup: falls <= lat2's falls in that cell + 2.
+
+## Diagnosis from per-term rewards (2026-12-11, from push_timing.csv, no new runs)
+
+Mean per-step terms, pushed episodes, 270 deg vs all other directions:
+- robust4: r_lin 0.47 vs 0.69, r_orient -0.109 vs -0.036, r_stall -0.105 vs -0.040, r_gait_contact 0.31 vs 0.57, r_gait_symmetry 0.08 vs 0.11.
+- lat2: every term within noise between 270 deg and the rest (r_lin 0.93 vs 0.90, r_gait_contact 0.62 vs 0.64).
+- Reading: after a rightward push robust4 loses the gait pattern (contact reward halves) and rolls (orientation penalty triples) before it falls. The failing term is gait contact/roll, not speed or stall.
+- Training pushes are uniform in a world-frame square (`_maybe_push`, `go2_mujoco_env.py`), so the training data has no rightward bias. The left/right gap (0/12 at 90 deg vs 6/12 at 270 deg) is therefore learned asymmetry in the policy, not a data gap.
+- The training cap at curriculum 0.85 is 0.55*(0.35+0.65*0.85) = 0.50 m/s per axis; the eval push is 0.6 m/s, above the cap. lat2 survives it anyway.
+- Candidate fix to try only after the pass rule above: left-right mirror augmentation or a mirror-consistency loss on pushed states (literature: data augmentation works best, naive augmentation can destabilise on-policy updates; arXiv 2403.04359, 2403.17320). Not run.

@@ -193,6 +193,16 @@ REACH_MID_WEIGHT = 0.4
 MAX_CURRICULUM_LEVEL = 0.85
 REACH_SUCCESS_BONUS = 0.5
 
+# Potential-based reach shaping (opt-in, GO2_REACH_DELTA=1). The kernel terms
+# above are a level, ~1e-8 at the start distance, and are zeroed while
+# stalling, so they give no "getting closer" signal. This pays the per-step
+# CHANGE in fingertip-to-target distance (as pickplace-rl-mobile does) and is
+# not gated by is_stalling: standing still at a fixed distance earns 0, so the
+# stand-and-reach exploit the gate closed cannot come back through it.
+REACH_DELTA = os.environ.get("GO2_REACH_DELTA", "0") == "1"
+REACH_DELTA_WEIGHT = float(os.environ.get("GO2_REACH_DELTA_WEIGHT", "30.0"))
+REACH_DELTA_CLIP = 0.05   # m per step; guards against target-resample jumps
+
 # Mid-episode push DR (get-up-isaaclab / unitree_rl_gym _push_robots) — not
 # previously wired into the Go2 MuJoCo walk env (only mass/friction/Kp DR).
 PUSH_INTERVAL_S = float(os.environ.get("GO2_PUSH_INTERVAL", "3.0"))
@@ -387,6 +397,7 @@ class Go2MujocoEnv(gym.Env):
         self._last_contacts = np.zeros(4, dtype=bool)
         self._foot_vel_buf = np.zeros(6, dtype=np.float64)
         self._last_push = np.zeros(2, dtype=np.float32)
+        self._prev_reach = None   # (target, dist) from the previous step
         self._pos_history = deque(maxlen=POS_HISTORY_LEN)
 
         if self.legs_only:
@@ -689,6 +700,15 @@ class Go2MujocoEnv(gym.Env):
                 reach=r_reach, reach_dense=r_reach_dense, reach_mid=r_reach_mid,
                 reach_bonus=r_reach_bonus,
             )
+            if REACH_DELTA:
+                r_delta = 0.0
+                prev = self._prev_reach
+                if prev is not None and np.array_equal(prev[0], self.reach_target):
+                    delta = float(np.clip(prev[1] - reach_dist,
+                                          -REACH_DELTA_CLIP, REACH_DELTA_CLIP))
+                    r_delta = REACH_DELTA_WEIGHT * delta
+                self._prev_reach = (self.reach_target.copy(), reach_dist)
+                components["reach_delta"] = r_delta
 
         if self.gait_conditioned:
             # Match measured contacts to the commanded gait's stance/swing.
@@ -995,6 +1015,7 @@ class Go2MujocoEnv(gym.Env):
         self._step_count = 0
         self._steps_since_push = 0
         self._last_push[:] = 0.0
+        self._prev_reach = None
         # Prefilled with the reset stance's own position (not cleared empty)
         # so is_stalling has a well-defined displacement baseline from step 1
         # -- the window grows against this fixed start until POS_HISTORY_LEN

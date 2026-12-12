@@ -64,6 +64,18 @@ def flight_recorder_command(args, domain, ground_z):
             f"--fall-z {args.fall_z:g}")
 
 
+def steer_error(x, y, yaw, x0, y0, yaw0, cross_track=0.0):
+    """Heading error for the RL steering loop, in radians (positive = turn left).
+
+    cross_track=0 holds the start heading only (every recorded run). With cross_track>0 (1/m) the target heading
+    leans back toward the start line by atan(cross_track * left_offset), so a walker with a turning bias does not
+    keep the sideways offset it has already picked up.
+    """
+    left = -(x - x0) * math.sin(yaw0) + (y - y0) * math.cos(yaw0)
+    target = yaw0 - math.atan(cross_track * left)
+    return math.atan2(math.sin(target - yaw), math.cos(target - yaw))
+
+
 def has_fallen(z, ground_z, fall_z):
     return z - ground_z < fall_z
 
@@ -257,7 +269,7 @@ def run_trial(ctl, trial, args):
         while True:
             x, y, z, yaw, t = st["x"], st["y"], st["z"], st["yaw"], st["t"]
             if ctl == "rl":
-                err = math.atan2(math.sin(yaw0 - yaw), math.cos(yaw0 - yaw))
+                err = steer_error(x, y, yaw, x0, y0, yaw0, args.rl_cross_track)
                 m = Twist()
                 m.linear.x = args.rl_vx if x - x0 < args.goal else 0.0
                 m.angular.z = max(-args.rl_wz_max, min(args.rl_wz_max, args.rl_steer * err))
@@ -354,6 +366,8 @@ def main():
     ap.add_argument("--rl-prior-swing", type=float, default=None,
                     help="trot-prior thigh swing passed to the policy node (default: the node's own, -0.3)")
     ap.add_argument("--rl-wz-max", type=float, default=0.6)
+    ap.add_argument("--rl-cross-track", type=float, default=0.0,
+                    help="1/m; steer back to the start line, not only the start heading (default 0, as in recorded runs)")
     ap.add_argument("--rl-world", default=str(REPO / "training/envs/go2_gz_world_open.sdf"))
     ap.add_argument("--nmpc-world", default="big_flat.sdf")
     ap.add_argument("--csv", default=str(REPO / "docs/data/gazebo_benchmark.csv"))

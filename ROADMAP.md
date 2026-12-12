@@ -7,11 +7,12 @@ Simulation only. Every row says what is measured and what is not. Numbers live i
 | Area | Status | Evidence |
 |---|---|---|
 | Quad-SDK NMPC, flat ground, Gazebo | 13/13 reached, 0 falls under the ground-relative rule | Small sample; the 20-run replication has one flagged, unconfirmed run (BENCHMARKS.md) |
-| MuJoCo walker (PPO, trot prior) | Walks forward, 0% falls on flat ground | MuJoCo only; not validated in Gazebo |
+| MuJoCo walker (PPO, trot prior) | Walks forward, 0% falls on flat ground; also walks 5 m in Gazebo with sideways drift | BENCHMARKS.md; few trials. The stowed gripper drags on the floor (`GO2_ARM_CLEAR=1` lifts it, not trained with yet) |
 | Stair climbing, MuJoCo | 26/30 at 5 cm with a height scan | `docs/data/climber_eval_5cm_30ep.csv`; 10 cm unproven |
 | Terrain worlds, Gazebo (steps, gaps, rough) | Mostly does not reach the goal | NMPC solve failures (Ipopt -13), cause unknown |
 | Slippery ground, MuJoCo | `lat2`: 0 falls in 30 episodes at every friction 0.2-1.5x; speed 59% of normal at 0.2x, 88% at 0.3x. robust4 nearly stalls at 0.5x and below | `docs/data/friction_sweep.csv`; MuJoCo only, flat ground, cmd 0.3 m/s |
 | Arm and gripper | Reach reward has never trained | CHANGELOG |
+| Push recovery, MuJoCo | `lat2` 0 falls in 384 single pushes on flat ground; 4/12 to the right on rough. `robust6` 1/384 and keeps more speed with 2 steps of latency, but misses two written rules | `docs/data/robust3_pass_rule.md`; `lat2` stays default |
 | Hardware | None | Everything here is simulation |
 
 ## Biggest gaps

@@ -1,0 +1,3 @@
+The meshes in dae/ come from the go2_description package of https://github.com/unitreerobotics/unitree_ros
+(file sizes match upstream) and are covered by the BSD 3-Clause license in LICENSE in this folder.
+The rest of this repository is MIT licensed.

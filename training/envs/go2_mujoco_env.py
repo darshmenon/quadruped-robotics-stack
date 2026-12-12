@@ -34,6 +34,14 @@ _WRIST_PITCH_SWEEP = sorted(np.linspace(-JOINT_LIMIT, JOINT_LIMIT, 13), key=abs)
 # intelligence/manipulation/arm_reach_node.py STOW_POSE (gripper closed).
 ARM_STOW = [0.0, 1.4, 0.8, 0.3, 0.0, 0.0, 0.0]  # base, lower_arm, upper_arm, wrist1, wrist2, L/R finger
 
+# GO2_ARM_CLEAR=1 (off by default): the stowed arm sags until the gripper drags on the floor while standing
+# (3 mm clearance, ~2 floor contacts/step, training/stow_pose_check.py). Folding the upper arm further gives 40 mm,
+# and the two closed fingers touching each other (~4.5 contacts/step, no leg action can change it) stop being
+# penalised. Changes both physics and reward, so checkpoints trained without it must be re-evaluated.
+ARM_CLEAR = os.environ.get("GO2_ARM_CLEAR", "0") == "1"
+if ARM_CLEAR:
+    ARM_STOW[2] = 1.4
+
 # qpos/qvel order follows go2_scene.xml's body tree (depth-first): the 4 legs
 # leg-by-leg, then the arm+gripper chain appended last (see that file's
 # comment on why it must stay last).
@@ -961,9 +969,12 @@ class Go2MujocoEnv(gym.Env):
         n = 0
         floor = int(self._floor_geom_id)
         feet = self._foot_geom_ids
+        fingers = self._finger_geom_ids if ARM_CLEAR else set()
         for i in range(self.data.ncon):
             g1 = int(self.data.contact[i].geom1)
             g2 = int(self.data.contact[i].geom2)
+            if g1 in fingers and g2 in fingers:
+                continue
             if g1 == floor or g2 == floor:
                 other = g2 if g1 == floor else g1
                 if other not in feet:

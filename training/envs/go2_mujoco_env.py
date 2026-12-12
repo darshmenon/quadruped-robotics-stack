@@ -202,6 +202,17 @@ REACH_SUCCESS_BONUS = 0.5
 REACH_DELTA = os.environ.get("GO2_REACH_DELTA", "0") == "1"
 REACH_DELTA_WEIGHT = float(os.environ.get("GO2_REACH_DELTA_WEIGHT", "30.0"))
 REACH_DELTA_CLIP = 0.05   # m per step; guards against target-resample jumps
+# When all 20 target samples are rejected, the old fallback put the target straight ahead but left the arm
+# stowed (IK baseline = stow), so the fingertip started ~0.5 m away with no IK pull. GO2_REACH_FALLBACK_IK=1
+# solves IK for that forward target instead. Off by default so existing checkpoints see the same episodes.
+# GO2_REACH_PATH_CHECK=1: a candidate IK pose only counts as collision free if the straight joint space path
+# from the stow pose to it is too (7 intermediate poses). 22.5% of sampled targets (level 0.5) left the arm stuck
+# >0.3 m away with zero residual because the final pose was clear but the path from stow was not
+# (training/reach_stuck_rate.py). Off by default so existing runs see the same targets.
+REACH_PATH_CHECK = os.environ.get("GO2_REACH_PATH_CHECK", "0") == "1"
+# extra contacts tolerated along the path: the fixed 0.28 m target, which zero action reaches every time, has 1 mid path
+REACH_PATH_GRAZE = int(os.environ.get("GO2_REACH_PATH_GRAZE", "1"))
+REACH_FALLBACK_IK = os.environ.get("GO2_REACH_FALLBACK_IK", "0") == "1"
 
 # Mid-episode push DR (get-up-isaaclab / unitree_rl_gym _push_robots) — not
 # previously wired into the Go2 MuJoCo walk env (only mass/friction/Kp DR).
@@ -255,6 +266,32 @@ def wide_trot_offset(cmd, swing_s, thigh_swing=TROT_THIGH_SWING, lift_scale=1.0)
     off[4:8] = thigh_swing * (swing_s - 0.5 * float(np.max(swing_s))) * g
     off[8:12] = -lift_scale * TROT_CALF_LIFT * swing_s * np.clip(np.abs(g), 0.0, 1.0)
     return off
+
+
+# Push sampling (opt-in). Default stays the old world-frame square so existing runs are unchanged.
+#   GO2_PUSH_MODE=robot  : push direction/magnitude drawn in the ROBOT frame (0 deg forward, 90 left, 270 right),
+#                          uniform over a disc of radius vmax, then rotated to the world by the base yaw.
+#   GO2_PUSH_FOCUS_DEG / GO2_PUSH_FOCUS_FRAC : that fraction of pushes is aimed within +-22.5 deg of the given
+#                          robot-frame angle. Original touch: the push map (docs/data/push_map.csv) shows which
+#                          direction a walker is weak to (robust4: 270 deg), so training can spend pushes there.
+PUSH_MODE = os.environ.get("GO2_PUSH_MODE", "world")
+PUSH_FOCUS_DEG = float(os.environ.get("GO2_PUSH_FOCUS_DEG", "270"))
+PUSH_FOCUS_FRAC = float(os.environ.get("GO2_PUSH_FOCUS_FRAC", "0"))
+
+
+def push_velocity(rng, vmax, yaw, mode="world", focus_deg=270.0, focus_frac=0.0):
+    """(dx, dy) world-frame velocity impulse and its robot-frame angle in degrees [0, 360)."""
+    if mode != "robot":
+        dx, dy = float(rng.uniform(-vmax, vmax)), float(rng.uniform(-vmax, vmax))
+        ang = (np.degrees(np.arctan2(dy, dx)) - np.degrees(yaw)) % 360.0
+        return dx, dy, float(ang)
+    mag = vmax * float(np.sqrt(rng.uniform(0.0, 1.0)))
+    if focus_frac > 0.0 and float(rng.uniform()) < focus_frac:
+        ang = (focus_deg + float(rng.uniform(-22.5, 22.5))) % 360.0
+    else:
+        ang = float(rng.uniform(0.0, 360.0))
+    a = np.radians(ang) + yaw
+    return float(mag * np.cos(a)), float(mag * np.sin(a)), ang
 
 
 class Go2MujocoEnv(gym.Env):
@@ -398,6 +435,7 @@ class Go2MujocoEnv(gym.Env):
         self._foot_vel_buf = np.zeros(6, dtype=np.float64)
         self._last_push = np.zeros(2, dtype=np.float32)
         self._prev_reach = None   # (target, dist) from the previous step
+        self._reach_fallback = False   # last target came from the fallback branch of the sampler
         self._pos_history = deque(maxlen=POS_HISTORY_LEN)
 
         if self.legs_only:
@@ -776,6 +814,17 @@ class Go2MujocoEnv(gym.Env):
             self.data.qpos[19:24] = candidate
             mujoco.mj_forward(self.model, self.data)
             collision_free = self._arm_placement_collision_count() == 0
+            if collision_free and REACH_PATH_CHECK:
+                stow = np.array(ARM_STOW[:5], dtype=np.float32)
+                self.data.qpos[19:24] = stow
+                mujoco.mj_forward(self.model, self.data)
+                stow_contacts = self._arm_placement_collision_count()   # the stowed arm rests on the body
+                for frac in np.linspace(0.125, 0.875, 7):
+                    self.data.qpos[19:24] = stow + frac * (candidate - stow)
+                    mujoco.mj_forward(self.model, self.data)
+                    if self._arm_placement_collision_count() > stow_contacts + REACH_PATH_GRAZE:
+                        collision_free = False
+                        break
             found_collision_free = found_collision_free or collision_free
             margin = min(JOINT_LIMIT - abs(a) for a in candidate)
             score = (collision_free, margin)
@@ -834,6 +883,14 @@ class Go2MujocoEnv(gym.Env):
             # body, not back into it).
             offset = np.array([REACH_MIN_RADIUS, 0.0, 0.0], dtype=np.float32)
             baseline = np.array(ARM_STOW[:5], dtype=np.float32)
+            if REACH_FALLBACK_IK:
+                ik, _ = self._best_ik_candidate(offset)
+                if ik is not None:
+                    baseline = ik
+                    self.data.qpos[19:24] = saved_arm_qpos
+                    mujoco.mj_forward(self.model, self.data)
+        self._reach_fallback = baseline is None or bool(np.array_equal(
+            offset, np.array([REACH_MIN_RADIUS, 0.0, 0.0], dtype=np.float32)))
         return ARM_MOUNT_POS + offset, baseline
 
     def _compute_arm_ik_baseline(self) -> np.ndarray:
@@ -849,6 +906,7 @@ class Go2MujocoEnv(gym.Env):
         best, _ = self._best_ik_candidate(offset)
         self.data.qpos[19:24] = saved_arm_qpos
         mujoco.mj_forward(self.model, self.data)
+        self._reach_fallback = best is None
         if best is None:
             return np.array(ARM_STOW[:5], dtype=np.float32)
         return best
@@ -891,8 +949,9 @@ class Go2MujocoEnv(gym.Env):
         self._steps_since_push = 0
         # Scale push strength up with curriculum so early training stays calm.
         vmax = PUSH_VEL_XY * (0.35 + 0.65 * self.curriculum_level)
-        dx = float(self.np_random.uniform(-vmax, vmax))
-        dy = float(self.np_random.uniform(-vmax, vmax))
+        w, x, y, z = self.data.qpos[3:7]
+        yaw = float(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+        dx, dy, _ang = push_velocity(self.np_random, vmax, yaw, PUSH_MODE, PUSH_FOCUS_DEG, PUSH_FOCUS_FRAC)
         self.data.qvel[0] += dx
         self.data.qvel[1] += dy
         self._last_push[:] = (dx, dy)
@@ -1079,6 +1138,10 @@ class Go2MujocoEnv(gym.Env):
                 "push_xy": self._last_push.copy(),
             },
         }
+        if not self.legs_only:
+            ee = self.data.sensor("ee_pos").data
+            info["reach_dist"] = float(np.linalg.norm(self.reach_target - ee))
+            info["reach_fallback"] = bool(self._reach_fallback)
         return obs, reward, terminated, truncated, info
 
     def render(self):

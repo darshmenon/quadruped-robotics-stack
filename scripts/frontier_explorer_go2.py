@@ -47,7 +47,8 @@ from pathlib import Path
 
 import numpy as np
 import rclpy
-from frontier_geometry import find_frontier_goal, raycast_blocked, world_to_cell
+from frontier_geometry import (abandon_count_near, abandon_ttl, exploration_finished, find_frontier_goal,
+                               raycast_blocked, world_to_cell)
 from geometry_msgs.msg import PointStamped, Twist
 from nav_msgs.msg import OccupancyGrid
 from rclpy.duration import Duration
@@ -64,6 +65,7 @@ MIN_FRONTIER_SIZE = 6    # ignore frontier clusters smaller than this many cells
 GOAL_TOLERANCE = 0.45    # m, close enough to a frontier goal to replan
 BLOCKED_LOOKAHEAD = 0.5  # m, don't drive forward if this close a cell is occupied
 NO_FRONTIER_TIMEOUT = 30.0  # s with no frontier found before declaring done
+MIN_TRAVEL_FOR_COMPLETE = 1.0  # m the robot must have moved from spawn before 'complete' counts
 OBSTACLE_STALE_TIMEOUT = 2.0  # s, ignore /obstacle_tracker/state once this stale
 MAPS_DIR = Path(__file__).resolve().parents[1] / "maps" / "generated"
 
@@ -138,6 +140,9 @@ class FrontierExplorer(Node):
         self.goal_progress_best = None
         self.goal_progress_time = self.get_clock().now()
         self.excluded_goals = []  # [(x, y, expire_time), ...]
+        self.abandon_history = []  # [(x, y), ...] every abandoned goal, for the exclusion backoff
+        self.spawn_xy = None
+        self.max_dist_from_spawn = 0.0
         self.last_frontier_seen = self.get_clock().now()
 
         # champ_joint_trajectory_to_go2_gz.py (cmd_vel mode only) treats
@@ -263,6 +268,10 @@ class FrontierExplorer(Node):
             return
         rx, ry, yaw = pose
         now = self.get_clock().now()
+        if self.spawn_xy is None:
+            self.spawn_xy = (rx, ry)
+        self.max_dist_from_spawn = max(self.max_dist_from_spawn,
+                                       math.hypot(rx - self.spawn_xy[0], ry - self.spawn_xy[1]))
 
         if self.goal_xy is not None:
             dist_to_goal = math.hypot(self.goal_xy[0] - rx, self.goal_xy[1] - ry)
@@ -276,9 +285,16 @@ class FrontierExplorer(Node):
                 self.get_logger().warn(
                     f'no progress toward ({self.goal_xy[0]:.2f}, {self.goal_xy[1]:.2f}) for '
                     f'{self.stuck_timeout:.0f}s -- abandoning it')
+                n_prev = abandon_count_near(self.abandon_history, self.goal_xy[0], self.goal_xy[1],
+                                            self.goal_exclude_radius)
+                ttl = abandon_ttl(n_prev + 1, self.goal_exclude_ttl)
+                self.abandon_history.append((self.goal_xy[0], self.goal_xy[1]))
+                self.get_logger().info(
+                    f'abandon #{n_prev + 1} near this spot, excluded for '
+                    f'{"ever" if math.isinf(ttl) else f"{ttl:.0f}s"}')
                 self.excluded_goals.append((
                     self.goal_xy[0], self.goal_xy[1],
-                    now + Duration(seconds=self.goal_exclude_ttl)))
+                    now + Duration(seconds=min(ttl, 1e7))))
                 self.goal_xy = None
 
         if self.goal_xy is None:
@@ -289,7 +305,13 @@ class FrontierExplorer(Node):
 
         if self.goal_xy is None:
             elapsed = (now - self.last_frontier_seen).nanoseconds / 1e9
-            if elapsed > NO_FRONTIER_TIMEOUT:
+            if elapsed > NO_FRONTIER_TIMEOUT and not exploration_finished(
+                    elapsed, NO_FRONTIER_TIMEOUT, self.max_dist_from_spawn, MIN_TRAVEL_FOR_COMPLETE):
+                self.get_logger().warn(
+                    f'no frontiers for {elapsed:.0f}s but the robot is only {self.max_dist_from_spawn:.2f} m '
+                    f'from spawn (< {MIN_TRAVEL_FOR_COMPLETE} m): not calling it complete',
+                    throttle_duration_sec=NO_FRONTIER_TIMEOUT)
+            elif elapsed > NO_FRONTIER_TIMEOUT:
                 self.get_logger().info(
                     f'no frontiers left for {elapsed:.0f}s -- exploration complete, stopping.',
                     throttle_duration_sec=NO_FRONTIER_TIMEOUT)

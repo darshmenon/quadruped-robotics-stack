@@ -11,6 +11,9 @@ import sys
 import numpy as np
 
 from frontier_geometry import (
+    abandon_count_near,
+    abandon_ttl,
+    exploration_finished,
     cell_is_clear,
     cluster_frontier_cells,
     find_frontier_goal,
@@ -234,6 +237,26 @@ check("find_frontier_goal rejects a robot half a cell outside the map",
 
 def test_world_to_cell_floors_negative_offsets():
     assert world_to_cell(OX - 0.5 * RES, OY - 0.5 * RES, OX, OY, RES) == (-1, -1)
+
+
+# -- abandon backoff and completion guard ---------------------------------
+check("abandon ttl doubles", [abandon_ttl(n, 15.0) for n in (1, 2, 3)] == [15.0, 30.0, 60.0])
+check("abandon ttl is permanent from the 4th", math.isinf(abandon_ttl(4, 15.0)) and math.isinf(abandon_ttl(9, 15.0)))
+check("abandon ttl respects the cap", abandon_ttl(3, 400.0, max_ttl=600.0) == 600.0)
+hist = [(1.0, 1.0), (1.2, 1.0), (5.0, 5.0)]
+check("abandon_count_near counts only nearby abandons", abandon_count_near(hist, 1.1, 1.0, 0.6) == 2)
+check("abandon_count_near ignores far ones", abandon_count_near(hist, 3.0, 3.0, 0.6) == 0)
+check("not finished when robot never left spawn", not exploration_finished(40.0, 30.0, 0.2, 1.0))
+check("not finished before the patience time", not exploration_finished(10.0, 30.0, 5.0, 1.0))
+check("finished after patience and travel", exploration_finished(40.0, 30.0, 5.0, 1.0))
+
+
+def test_abandon_backoff():
+    assert abandon_ttl(1, 15.0) < abandon_ttl(2, 15.0) < abandon_ttl(3, 15.0)
+
+
+def test_completion_needs_travel():
+    assert not exploration_finished(99.0, 30.0, 0.0, 1.0)
 
 
 print()

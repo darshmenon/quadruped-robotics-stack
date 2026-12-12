@@ -114,6 +114,36 @@ def score_clusters(clusters, ox, oy, res, robot_x, robot_y, min_frontier_size):
     return candidates
 
 
+ABANDON_PERMANENT_AFTER = 4   # abandons of the same spot before it is excluded for good
+
+
+def abandon_count_near(history, x, y, radius):
+    """How many earlier abandons landed within radius of (x, y). history is [(x, y), ...]."""
+    return sum(1 for hx, hy in history if math.hypot(x - hx, y - hy) < radius)
+
+
+def abandon_ttl(count, base_ttl, max_ttl=600.0):
+    """Exclusion time after the count-th abandon of the same spot (count >= 1).
+
+    Doubles each time (15 s, 30 s, 60 s with a 15 s base), capped at max_ttl, and
+    infinite from the ABANDON_PERMANENT_AFTER-th abandon. A fixed ttl lets the
+    explorer re-pick the same unreachable corner every base_ttl seconds forever
+    (the 2026-08-27 room run re-targeted the same 2 corners for 20 goals).
+    """
+    if count >= ABANDON_PERMANENT_AFTER:
+        return math.inf
+    return min(base_ttl * (2 ** max(0, count - 1)), max_ttl)
+
+
+def exploration_finished(no_frontier_s, patience_s, max_dist_from_spawn, min_travel):
+    """No frontier for patience_s AND the robot actually went somewhere.
+
+    "No frontiers" right after spawn only means the map is tiny (a robot that never
+    walked reported 'exploration complete' after 30 s in the 2026-08-27 NMPC run).
+    """
+    return no_frontier_s > patience_s and max_dist_from_spawn >= min_travel
+
+
 def near_excluded_goal(x, y, excluded_goals, radius):
     return any(math.hypot(x - gx, y - gy) < radius for gx, gy in excluded_goals)
 

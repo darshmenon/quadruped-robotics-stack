@@ -74,3 +74,21 @@ Mean per-step terms, pushed episodes, 270 deg vs all other directions:
 - Training pushes are uniform in a world-frame square (`_maybe_push`, `go2_mujoco_env.py`), so the training data has no rightward bias. The left/right gap (0/12 at 90 deg vs 6/12 at 270 deg) is therefore learned asymmetry in the policy, not a data gap.
 - The training cap at curriculum 0.85 is 0.55*(0.35+0.65*0.85) = 0.50 m/s per axis; the eval push is 0.6 m/s, above the cap. lat2 survives it anyway.
 - Candidate fix to try only after the pass rule above: left-right mirror augmentation or a mirror-consistency loss on pushed states (literature: data augmentation works best, naive augmentation can destabilise on-policy updates; arXiv 2403.04359, 2403.17320). Not run.
+
+## robust5 verdict (2026-12-12): FAILS rule 3 (rule written 2026-12-10, before the run)
+robust5 = lat2 resumed 600k steps, 4 envs, seed 8, pushes 0.9 m/s cap in the ROBOT frame (`GO2_PUSH_MODE=robot`), 35% of pushes aimed at 270 deg (+-22.5 deg), curriculum 0.85, robust4's other randomization. Same protocol as `push_timing.csv`: flat, cmd 0.3, `GO2_TROT_PRIOR=1`, `GO2_WIDE_CMD=1`, 0.6 m/s single push, seeds 6000-6011, push jitter 50 steps. Data: `docs/overnight_logs/robust5_20261212/push_w*.csv`. (A first pass with `--jitter 1` gave 12 near identical episodes per cell and was discarded.) Falls out of 12:
+
+| direction | w75 | w100 | w150 | w300 |
+|---|---|---|---|---|
+| 0 | 4 | 6 | 1 | 0 |
+| 45 | 2 | 4 | 4 | 2 |
+| 90 | 0 | 0 | 1 | 10 |
+| 135 | 0 | 0 | 0 | 3 |
+| 180 to 315 | 0 | 0 | 0 | 0 |
+
+- Rule 1 (270 deg at most 2 per warmup): PASS, 0 falls in every warmup (robust4: 4 to 6).
+- Rule 2 (0 and 315 deg: w300 no more than w75): PASS (0 vs 4, 0 vs 0).
+- Rule 3 (every other direction and warmup at most lat2 + 2 = 2): FAIL. 0 deg 4 and 6, 45 deg 4 and 4, 90 deg 10 at w300, 135 deg 3.
+- Total 37 falls of 384 (lat2: 0 of 384, robust4: 34 of 384 on the same grid).
+- Reading: aiming 35% of pushes at 270 deg fixed 270 deg and moved the weakness to the left and front (90 deg at the late warmup falls 10 of 12). The directional weakness follows the training push distribution, so a focus fraction is a trade, not a fix. Training reward stayed negative (-125 to -660), as in robust2 and robust4.
+- Next untried: uniform robot-frame pushes with no focus (`GO2_PUSH_FOCUS_FRAC=0`) and a 0.7 m/s cap; rough ground and friction checks only if the flat rule passes. lat2 stays the default.

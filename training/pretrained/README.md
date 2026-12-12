@@ -29,3 +29,9 @@ python3 training/play_policy.py \
   --scene stairs --blind \
   --no-display --episodes 2 --max-steps 300
 ```
+
+## go2_walk_robust6 (not the default)
+
+lat2 resumed for 600k steps with robot-frame pushes. Falls match lat2 and it keeps more speed with 2 steps of latency
+(89% vs 38%), but it misses two written pass rules by small margins and is untested on rough ground and in Gazebo.
+Needs `GO2_TROT_PRIOR=1 GO2_WIDE_CMD=1`. Numbers: `docs/data/robust3_pass_rule.md`.

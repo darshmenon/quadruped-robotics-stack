@@ -92,3 +92,15 @@ robust5 = lat2 resumed 600k steps, 4 envs, seed 8, pushes 0.9 m/s cap in the ROB
 - Total 37 falls of 384 (lat2: 0 of 384, robust4: 34 of 384 on the same grid).
 - Reading: aiming 35% of pushes at 270 deg fixed 270 deg and moved the weakness to the left and front (90 deg at the late warmup falls 10 of 12). The directional weakness follows the training push distribution, so a focus fraction is a trade, not a fix. Training reward stayed negative (-125 to -660), as in robust2 and robust4.
 - Next untried: uniform robot-frame pushes with no focus (`GO2_PUSH_FOCUS_FRAC=0`) and a 0.7 m/s cap; rough ground and friction checks only if the flat rule passes. lat2 stays the default.
+
+## robust6 verdict (2026-12-12): narrow FAIL on the written rules, much better than lat2 on several cells
+robust6 = lat2 resumed 600k steps, 4 envs, seed 9, uniform robot-frame pushes (`GO2_PUSH_MODE=robot`, focus 0), cap 0.7 m/s, curriculum 0.85, robust4's other randomization.
+Data: `docs/data/robust6_push_timing.csv` (push protocol), `docs/data/robust6_robustness.csv` (30 episodes per cell, seeds 4000-4029, `GO2_WIDE_CMD=1`, lat2 in the same run).
+
+Push direction rule: 1 fall in 384 (robust5: 37, robust4: 34, lat2: 0). Rule 1 PASS (0 falls at 270 deg), rule 3 PASS, rule 2 FAILS by one fall (0 deg has 0 at warmup 75 and 1 at warmup 300).
+
+robust3 rule cells: falls equal lat2 in every cell (both 1 in total, at push 0.6), so rules 1 and 2 PASS. Rule 3 FAILS in one cell (friction 1.5x: 73% of its own unperturbed speed, lat2 76%). Rule 4 FAILS: unperturbed speed 0.46 m/s, above the 0.405 limit (lat2 0.41, also just above).
+
+Speed kept, robust6 vs lat2 (own unperturbed = 100%): latency 2 steps 89% vs 38%, mass 1.3x 84% vs 72%, friction 0.3x 101% vs 89%.
+
+Not promoted: the rules were written before the run and it misses two of them by small margins. lat2 stays default. Promoting it is a user decision (the latency gain is large). It has not been tried on rough ground or in Gazebo.

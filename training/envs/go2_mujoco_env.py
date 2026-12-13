@@ -969,7 +969,9 @@ class Go2MujocoEnv(gym.Env):
         n = 0
         floor = int(self._floor_geom_id)
         feet = self._foot_geom_ids
-        fingers = self._finger_geom_ids if ARM_CLEAR else set()
+        # GO2_ARM_KEEP_FINGER_PENALTY=1 keeps the old collision count with the folded arm, to separate pose from reward
+        skip = ARM_CLEAR and os.environ.get("GO2_ARM_KEEP_FINGER_PENALTY", "0") != "1"
+        fingers = self._finger_geom_ids if skip else set()
         for i in range(self.data.ncon):
             g1 = int(self.data.contact[i].geom1)
             g2 = int(self.data.contact[i].geom2)

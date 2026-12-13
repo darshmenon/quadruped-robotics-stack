@@ -104,3 +104,19 @@ robust3 rule cells: falls equal lat2 in every cell (both 1 in total, at push 0.6
 Speed kept, robust6 vs lat2 (own unperturbed = 100%): latency 2 steps 89% vs 38%, mass 1.3x 84% vs 72%, friction 0.3x 101% vs 89%.
 
 Not promoted: the rules were written before the run and it misses two of them by small margins. lat2 stays default. Promoting it is a user decision (the latency gain is large). It has not been tried on rough ground or in Gazebo.
+
+## armclear1 verdict (2026-12-13): FAILS, far worse; the folded arm alone is harmless
+armclear1 = robust6's settings (seed 9, lat2 resumed 600k) plus `GO2_ARM_CLEAR=1` (folded upper arm, finger to finger contacts not penalised).
+Push protocol as above: 86 falls in 384 (0 deg 9 to 12 of 12, 45 deg 7 to 10, 315 deg up to 4, 0 elsewhere); speed before the push 0.57 m/s for a 0.3 command.
+Control: `lat2` unchanged with `GO2_ARM_CLEAR=1` (only the arm pose changes what it does): 0 falls in 384, 0.49 m/s before the push.
+Reading: the folded arm does not hurt lat2; the weakness came from retraining with the changed reward and pose. Likely (not proven, one seed): without the large collision penalty the walker learned to go faster and falls under forward pushes. Retrain only with a speed term checked first. lat2 stays default.
+
+## armclear2 and armclear3 pass rule (written 2026-12-13, before either run)
+Both resume lat2 for 600k steps with robust6's settings and the folded arm (`GO2_ARM_CLEAR=1`). armclear2 keeps the old finger penalty (`GO2_ARM_KEEP_FINGER_PENALTY=1`, seed 9): pose changes, reward does not. armclear3 is armclear1's exact setup with seed 10: does the failure repeat?
+A run PASSES only if, on the push protocol (flat, cmd 0.3, 0.6 m/s, seeds 6000-6011, warmups 75/100/150/300, jitter 50): at most 2 falls in every direction and warmup cell (lat2 with the folded arm has 0), and mean speed before the push is at most 0.50 m/s (lat2 folded arm 0.49).
+
+## armclear2 and armclear3 verdicts (2026-12-13)
+- armclear2 (folded arm, old finger penalty, seed 9): passes its single push rule (0 of 384, 0.39 m/s before the push). armclear3 (no finger penalty, seed 10): 7 of 384, FAIL (45 deg); armclear1 (same setup, seed 9) had 86.
+- Wider checks on armclear2, lat2 run alongside with the same folded arm (`docs/data/armclear2_robustness.csv`, 30 episodes per cell): repeated 0.6 m/s pushes every 2 s, armclear2 falls 27 of 30, lat2 3 of 30. All other cells 0 falls for both. Unperturbed speed 0.52 m/s for a 0.3 command (lat2 0.44). Rough single push (level 0.5): armclear2 8 of 96, lat2 5 of 96.
+- Verdict: armclear2 is NOT usable. The single push rule was too narrow: it did not test repeated pushes, and its speed measure (at the push) read 0.39 while the episode mean is 0.52. Any later rule must include the repeated push cell and the episode mean speed.
+- lat2 stays default. lat2 with the folded arm: 3 of 30 under repeated pushes (1 of 30 with the old arm pose).

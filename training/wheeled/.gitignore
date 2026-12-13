@@ -1,0 +1,9 @@
+# converted third-party models (source repo has no licence file) and run outputs
+meshes/
+b2w_z1/
+go2w_sim.xml
+*.zip
+*.pkl
+*.npz
+*.log
+__pycache__/

@@ -52,6 +52,14 @@ Everything here is simulation: nothing has been validated on a real robot. Measu
 
 <sub>The 3 cm climber reached the top in 10 of 10 evaluation episodes. The 5 cm clip is the best of 3 live attempts, recorded with a different policy run than the measured 5 cm checkpoint, and an earlier note says a later re-evaluation of that policy fell every time. Numbers: [Step climbing](#step-climbing-in-progress). Demo command: `python3 training/office_demo.py --steps --cam side --record out.mp4`.</sub>
 
+**Wheel-legged models (open-loop physics, MuJoCo)**
+
+| Go2-W driving | B2W + Z1 arm driving, arm sweeping |
+|:---:|:---:|
+| ![Go2-W wheel-legged robot driving](assets/gifs/go2w_drive_physics.gif) | ![B2W with Z1 arm driving](assets/gifs/b2w_z1_drive_arm_physics.gif) |
+
+<sub>Models from `legged-robots-manipulation` (meshes converted to STL, floating base, floor and actuators added in `training/wheeled/`). Fixed standing pose, wheels at a constant speed, no balance or steering controller. The first two goal-driving PPO attempts on Go2-W (`training/wheeled/`) failed: 8 of 30 and 1 of 30 goals reached, the policy settles into standing still. Go2-W covers about 1.1 m in 1.5 s; B2W + Z1 covers 3.1 m in 6 s with the arm moving and stays upright.</sub>
+
 **Mapping (3D lidar SLAM, CHAMP)**
 
 <p align="center"><img src="docs/images/go2_slam3d_rtabmap.gif" alt="Go2 3D LiDAR SLAM with RTAB-Map in RViz" width="600"></p>
@@ -478,6 +486,7 @@ Against the CHAMP map/config: `ros2 launch launch/nav2_go2.launch.py`.
 | Robot | Status |
 |-------|--------|
 | Unitree Go2 | **Working** — real URDF/meshes, NMPC + RL both drive it |
+| Go2-W / B2W + Z1 arm (wheel-legged) | **Model only** — MuJoCo physics and open-loop driving in `training/wheeled/`, no controller or RL |
 | Unitree H1 / H1_2 / G1 | legged_gym task only, no URDF vendored here |
 | Spot / Mini Cheetah / ANYmal B / ANYmal C / Mini Pupper / Go1 | Stub — CHAMP config only, references an unvendored ROS1 `*_description` package |
 
@@ -495,7 +504,7 @@ ros2 launch training/launch/gazebo_rl.launch.py headless:=false
 
 ![Go2 with manipulator arm](docs/images/go2_manipulator_arm.png)
 
-Driven via `ros2_control` (`arm_position_controller`). Wired into the MuJoCo RL env (`training/envs/go2_mujoco_env.py`) with a reach reward, but that reward has never actually trained — see [CHANGELOG](docs/CHANGELOG.md#reach-reward-never-trained-the-arm-mujoco-walkarm-reach). **Not yet done:** not wired into NMPC or CHAMP's gait engine.
+Driven via `ros2_control` (`arm_position_controller`). Wired into the MuJoCo RL env (`training/envs/go2_mujoco_env.py`) with a reach reward. Trained together with walking, that reward never left the floor — see [CHANGELOG](docs/CHANGELOG.md#reach-reward-never-trained-the-arm-mujoco-walkarm-reach). A separate reach-only stage with the legs held (`GO2_HOLD_LEGS=1`, delta shaping) does train (28 of 30 targets within 0.10 m on fixed seeds, `training/eval_reach_fixed.py`). **Not yet done:** not wired into NMPC or CHAMP's gait engine.
 
 ---
 

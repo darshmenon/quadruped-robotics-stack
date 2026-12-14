@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1345 500" width="1345" height="500" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+<marker id="ao" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker>
+<style>
+.title{font-size:24px;font-weight:700;fill:#111827}
+.hd{font-size:17px;font-weight:700;fill:#ffffff}
+.sub{font-size:12.5px;fill:#ffffff;fill-opacity:.9;font-family:Menlo,Consolas,monospace}
+.tx{font-size:15px;fill:#1f2937}
+.dim{font-size:13.5px;fill:#6b7280}
+.flow{stroke:#374151;stroke-width:2.2;fill:none;marker-end:url(#ar)}
+.opt{stroke:#7c3aed;stroke-width:2;fill:none;stroke-dasharray:6 5;marker-end:url(#ao)}
+</style></defs>
+<rect width="1345" height="500" fill="#ffffff"/>
+<text x="672.5" y="40" text-anchor="middle" class="title">How the Go2 stack fits together</text>
+<rect x="30" y="70" width="250" height="100" rx="12" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+<path d="M30,116 L30,82 Q30,70 42,70 L268,70 Q280,70 280,82 L280,116 Z" fill="#4b5563"/>
+<text x="46" y="91" class="hd">Goal point</text><text x="46" y="108" class="sub">navigation target</text>
+<text x="46" y="142" class="tx">Where the robot should go</text>
+<rect x="30" y="210" width="250" height="110" rx="12" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+<path d="M30,256 L30,222 Q30,210 42,210 L268,210 Q280,210 280,222 L280,256 Z" fill="#4b5563"/>
+<text x="46" y="231" class="hd">/cmd_vel</text><text x="46" y="248" class="sub">velocity commands</text>
+<text x="46" y="282" class="tx">Teleop, Nav2 or explorer</text>
+<rect x="30" y="370" width="250" height="100" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+<path d="M30,416 L30,382 Q30,370 42,370 L268,370 Q280,370 280,382 L280,416 Z" fill="#7c3aed"/>
+<text x="46" y="391" class="hd">PPO training</text><text x="46" y="408" class="sub">MuJoCo</text>
+<text x="46" y="442" class="tx">Produces the policy weights</text>
+<rect x="420" y="70" width="280" height="100" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+<path d="M420,116 L420,82 Q420,70 432,70 L688,70 Q700,70 700,82 L700,116 Z" fill="#d97706"/>
+<text x="436" y="91" class="hd">Quad-SDK</text><text x="436" y="108" class="sub">planner + NMPC</text>
+<text x="436" y="142" class="tx">Plans and tracks footsteps</text>
+<rect x="420" y="210" width="280" height="100" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<path d="M420,256 L420,222 Q420,210 432,210 L688,210 Q700,210 700,222 L700,256 Z" fill="#2563eb"/>
+<text x="436" y="231" class="hd">CHAMP</text><text x="436" y="248" class="sub">gait engine</text>
+<text x="436" y="282" class="tx">Model-based trot</text>
+<rect x="420" y="370" width="280" height="100" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+<path d="M420,416 L420,382 Q420,370 432,370 L688,370 Q700,370 700,382 L700,416 Z" fill="#7c3aed"/>
+<text x="436" y="391" class="hd">RL policy</text><text x="436" y="408" class="sub">trained in MuJoCo</text>
+<text x="436" y="442" class="tx">Joint targets from the network</text>
+<rect x="800" y="180" width="230" height="160" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<path d="M800,226 L800,192 Q800,180 812,180 L1018,180 Q1030,180 1030,192 L1030,226 Z" fill="#059669"/>
+<text x="816" y="201" class="hd">Gazebo Harmonic</text><text x="816" y="218" class="sub">Unitree Go2</text>
+<text x="816" y="252" class="tx">Runs whichever</text>
+<text x="816" y="276" class="tx">locomotion backend</text>
+<text x="816" y="300" class="tx">is launched</text>
+<rect x="1120" y="200" width="195" height="120" rx="12" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+<path d="M1120,246 L1120,212 Q1120,200 1132,200 L1303,200 Q1315,200 1315,212 L1315,246 Z" fill="#4b5563"/>
+<text x="1136" y="221" class="hd">SLAM</text><text x="1136" y="238" class="sub">mapping</text>
+<text x="1136" y="272" class="tx">2D and 3D maps</text>
+<path class="flow" d="M280,120 L416,120"/>
+<path class="flow" d="M280,260 L416,260"/>
+<path class="flow" d="M280,285 C350,285 340,405 416,405"/>
+<path class="opt" d="M280,430 L416,430"/><text x="348" y="452" text-anchor="middle" class="dim" fill="#7c3aed">weights</text>
+<path class="flow" d="M700,120 C770,120 730,215 796,215"/>
+<path class="flow" d="M700,260 L796,260"/>
+<path class="flow" d="M700,420 C770,420 730,305 796,305"/>
+<path class="flow" d="M1030,260 L1116,260"/><text x="1073" y="248" text-anchor="middle" class="dim">lidar, odom</text>
+</svg>

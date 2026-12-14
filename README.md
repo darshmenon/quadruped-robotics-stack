@@ -52,13 +52,23 @@ Everything here is simulation: nothing has been validated on a real robot. Measu
 
 <sub>The 3 cm climber reached the top in 10 of 10 evaluation episodes. The 5 cm clip is the best of 3 live attempts, recorded with a different policy run than the measured 5 cm checkpoint, and an earlier note says a later re-evaluation of that policy fell every time. Numbers: [Step climbing](#step-climbing-in-progress). Demo command: `python3 training/office_demo.py --steps --cam side --record out.mp4`.</sub>
 
-**Wheel-legged models (open-loop physics, MuJoCo)**
+**Wheel-legged robots (MuJoCo)**
 
-| Go2-W driving | B2W + Z1 arm driving, arm sweeping |
+| Go2-W drives to a goal (learned) | Go2-W drives to a goal (second seed, includes a fall) |
 |:---:|:---:|
-| ![Go2-W wheel-legged robot driving](assets/gifs/go2w_drive_physics.gif) | ![B2W with Z1 arm driving](assets/gifs/b2w_z1_drive_arm_physics.gif) |
+| ![Go2-W goal driving, seed 3](assets/gifs/go2w_goal_d.gif) | ![Go2-W goal driving, seed 4](assets/gifs/go2w_goal_e.gif) |
 
-<sub>Models from `legged-robots-manipulation` (meshes converted to STL, floating base, floor and actuators added in `training/wheeled/`). Fixed standing pose, wheels at a constant speed, no balance or steering controller. The first two goal-driving PPO attempts on Go2-W (`training/wheeled/`) failed: 8 of 30 and 1 of 30 goals reached, the policy settles into standing still. Go2-W covers about 1.1 m in 1.5 s; B2W + Z1 covers 3.1 m in 6 s with the arm moving and stays upright.</sub>
+| What | Result |
+|---|---|
+| Learned goal driving (Go2-W, PPO, 600k steps) | 29 of 30 goals reached (seed 3), 25 of 30 (seed 4) |
+| How it was tested | 30 random goals 1 to 2.5 m away, reached = within 0.25 m, flat floor, legs fixed, no pushes |
+| Not learned, open-loop only | Go2-W and B2W + Z1 arm driving at a constant wheel speed, no controller (clips below) |
+
+| Go2-W open-loop | B2W + Z1 arm open-loop, arm sweeping |
+|:---:|:---:|
+| ![Go2-W open-loop driving](assets/gifs/go2w_drive_physics.gif) | ![B2W with Z1 arm open-loop driving](assets/gifs/b2w_z1_drive_arm_physics.gif) |
+
+<sub>Models come from `legged-robots-manipulation`, converted in `training/wheeled/` (see its README). All clips are recoloured by `colorize_go2w.py` because the source model is all white. Two earlier training attempts failed (8 and 1 of 30) until the step and action penalties were removed.</sub>
 
 **Mapping (3D lidar SLAM, CHAMP)**
 
@@ -68,17 +78,7 @@ Everything here is simulation: nothing has been validated on a real robot. Measu
 
 ## How It Fits Together
 
-```mermaid
-flowchart LR
-    GOAL["Goal point"] --> NMPC["Quad-SDK<br/>planner + NMPC"]
-    CMD["/cmd_vel<br/>teleop · Nav2 · explorer"] --> CHAMP["CHAMP gait engine"]
-    CMD --> RL["RL policy"]
-    TRAIN["PPO training<br/>MuJoCo"] -- weights --> RL
-    NMPC --> GZ["Go2 in Gazebo Harmonic"]
-    CHAMP --> GZ
-    RL --> GZ
-    GZ -- "lidar · odom" --> SLAM["SLAM + mapping"]
-```
+<img src="docs/images/architecture_stack.svg" alt="How the Go2 stack fits together: goal point to Quad-SDK, cmd_vel to CHAMP and the RL policy, all driving Go2 in Gazebo, which feeds SLAM" width="100%">
 
 ---
 

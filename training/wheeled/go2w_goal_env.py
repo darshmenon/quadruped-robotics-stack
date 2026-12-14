@@ -38,10 +38,12 @@ class Go2WGoalEnv(gym.Env):
         self.d.ctrl[:] = c
 
     def step(self, a):
-        a = np.clip(a, -1, 1); self.af = 0.8 * self.af + 0.2 * a; a = self.af; self._apply(a)
+        a = np.clip(a, -1, 1); self.af = 0.5 * self.af + 0.5 * a; a = self.af; self._apply(a)
         for _ in range(10): mujoco.mj_step(self.m, self.d)
         self.t += 1; dist = np.linalg.norm((self.goal - self.d.qpos[:3])[:2]); up = self.d.xmat[1][8]
-        r = 5.0 * (self.prev - dist) - 0.01 - 0.05 * float(np.sum(np.square(a))) ; self.prev = dist
+        # progress + speed toward the goal; no step or action penalty (those made PPO settle into standing still)
+        vg = self._body(self.d.qvel[:3]); gb = self._body(self.goal - self.d.qpos[:3]); gb[2] = 0; gb /= (np.linalg.norm(gb) + 1e-6)
+        r = 5.0 * (self.prev - dist) + 0.5 * float(np.clip(vg[:2] @ gb[:2], -1.0, 1.0)); self.prev = dist
         reached = dist < 0.25; fell = up < 0.6 or self.d.qpos[2] < 0.15
         if reached: r += 10.0
         if fell: r -= 10.0

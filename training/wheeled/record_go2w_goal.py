@@ -33,5 +33,5 @@ for q, g in zip(z["q"], z["g"]):
     if sc.ngeom < sc.maxgeom:
         gg = sc.geoms[sc.ngeom]; mujoco.mjv_initGeom(gg, mujoco.mjtGeom.mjGEOM_SPHERE, np.array([0.12, 0, 0]), np.array([g[0], g[1], 0.12]), np.eye(3).flatten(), np.array([1, 0.1, 0.1, 0.8], np.float32)); sc.ngeom += 1
     fr.append(r.render())
-out = f"{H}/../../assets/gifs/go2w_goal_{a.tag}"
+out = f"{H}/../../assets/gifs/wheeled/go2w_goal_{a.tag}"
 imageio.mimsave(out + ".gif", [f[::2, ::2] for f in fr], duration=0.06, loop=0); print("saved", out + ".gif", len(fr), "frames")

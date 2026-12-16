@@ -2,77 +2,157 @@
 
 # quadruped-robotics-stack
 
-### RL · NMPC · CHAMP · SLAM · Nav2
+### Simulated Unitree Go2: an RL walker we trained, two other gait backends, SLAM and Nav2
 
 ![ROS2](https://img.shields.io/badge/ROS2-Humble-blue.svg)
 ![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic-orange.svg)
 ![MuJoCo](https://img.shields.io/badge/MuJoCo-3.1-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)
 
-<img src="docs/images/go2_walking.gif" alt="Go2 walking under Quad-SDK NMPC control" width="600">
-
-<sub>Go2 under Quad-SDK NMPC control in Gazebo</sub>
-
 </div>
 
 ---
 
-**Walk a simulated Unitree Go2 with a learned policy, an NMPC planner or a gait engine, in one ROS 2 workspace.** You choose the parts:
+**One workspace where a Go2 walks, climbs steps, reaches with an arm and maps a room, with every result checked and every failure written down.** Pick the parts:
 
-| | Options |
-|---|---|
-| Locomotion | PPO policy (trained in MuJoCo), Quad-SDK NMPC, CHAMP gait engine |
-| Simulator | MuJoCo, Gazebo Harmonic, Isaac Gym (training only) |
-| Mapping & navigation | SLAM Toolbox, RTAB-Map 3D lidar, frontier exploration, Nav2 |
-| Worlds | stairs and ledges, indoor room, arena, warehouse, moving obstacles |
-| Add-ons | step climbing, fall recovery, 5-DOF arm (not yet useful), LLM commander |
+- **Walker:** our PPO policy (`go2_walk_lat2`), the Quad-SDK NMPC planner, or the CHAMP gait engine
+- **Simulator:** MuJoCo for training, Gazebo Harmonic for ROS 2, Isaac Lab for terrain checks
+- **On top:** SLAM Toolbox, RTAB-Map, frontier exploration and Nav2
+- **Other robots:** Go2-W and B2W + Z1 wheeled models
+
+| Our walker (MuJoCo, `go2_walk_lat2`) | Pretrained Isaac Lab policy on rocks |
+|:---:|:---:|
+| <img src="docs/images/go2_mujoco_plain_walk.gif" alt="Go2 walking in MuJoCo" width="420"> | <img src="assets/gifs/quadruped/go2_isaac_rocks.gif" alt="Go2 walking among rocks in Isaac Lab" width="420"> |
+
+**New here?** Start with [Quick Start](#quick-start), then [Status](#status).
 
 ```bash
 ros2 launch launch/slam3d_go2.launch.py headless:=true explore:=true   # map a room (after Setup)
 ./scripts/walk_quadsdk_go2.sh                                          # NMPC walk to a goal (extra setup below)
 ```
 
-Everything here is simulation: nothing has been validated on a real robot. Measured results come with their sources, and failures stay in the write-up: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [docs/CHANGELOG.md](docs/CHANGELOG.md).
+**What sets it apart:** the same walker was run in three simulators, and the results disagree. It walks in MuJoCo, falls within about a minute in Gazebo (single runs, even on flat ground), and a pretrained Isaac Lab policy stays up on 240 of 240 terrain robots. Closing that gap is the open problem, and the numbers are in [Results](#results). Everything is simulation and nothing has been validated on a real robot. Sources and failures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+**What is ours:** the RL walker and its robustness tests, step climbing, arm reaching, the wheeled-robot environments, and the ROS 2 / Gazebo integration. **What is not:** Quad-SDK, CHAMP and the Isaac rough-terrain policy (see [Credits](#credits)).
+
+<details>
+<summary><b>Contents</b></summary>
+
+**Overview:** [Status](#status) · [Results](#results) · [Known Limitations](#known-limitations) · [Credits](#credits)
+
+**Get started:** [Setup](#setup) · [Quick Start](#quick-start) · [How It Fits Together](#how-it-fits-together)
+
+**Walking and training:** [Locomotion Backends](#locomotion-backends) · [RL Policy Training](#rl-policy-training) · [Walking policies](#walking-policies) · [Step climbing](#step-climbing-in-progress) · [Model Policies](#model-policies)
+
+**Arm and other robots:** [Manipulator Arm](#manipulator-arm) · [Available Robots](#available-robots)
+
+**Navigation:** [SLAM & Autonomy](#slam--autonomy)
+
+**Project:** [Roadmap](#roadmap) · [Additional Docs](#additional-docs) · [References](#references)
+
+</details>
 
 ---
 
-## Demos
+## Status
 
-**Walking (RL, `go2_walk_lat2`, MuJoCo)**
+| Part | State |
+|---|---|
+| RL walking (`go2_walk_lat2`) | Works in MuJoCo. In Gazebo it walks but falls within about a minute. Reliable turning only in place. [Details](#walking-policies) |
+| Push recovery | `lat2` is the default. Retrains `robust3` and `robust4` were worse and were rejected. [Details](docs/BENCHMARKS.md) |
+| RL step climbing | 3 cm steps 10 of 10 in MuJoCo, 5 cm measured but unstable, partial in Gazebo. [Details](#step-climbing-in-progress) |
+| Arm reaching | 28 of 30 fixed-seed targets with the legs held. Combined walk plus reach has not been learned end to end. [Details](#manipulator-arm) |
+| Wheeled robots (Go2-W, B2W + Z1) | Learned goal driving for Go2-W, open-loop only for B2W + Z1. MuJoCo only. |
+| Quad-SDK NMPC | Walks a 5 m flat goal at about 0.63 m/s. Terrain worlds are partial. [Details](#quad-sdk-nmpc-locomotion--go2-walks) |
+| CHAMP | Default backend for SLAM on Go2. Gait is not tuned to Go2 physics. |
+| SLAM and Nav2 | 2D and 3D mapping with frontier exploration on CHAMP. The NMPC option is unmeasured. [Details](#slam--autonomy) |
+| Other robots | Go2 is the only robot set up end to end. The other `urdf/*_config/` folders are stubs. |
+
+---
+
+## Results
+
+**Walking (MuJoCo, `go2_walk_lat2`)**
 
 | Walking | Rotating in place |
 |:---:|:---:|
 | ![Go2 walking in MuJoCo](docs/images/go2_mujoco_plain_walk.gif) | ![Go2 rotating in place in MuJoCo](docs/images/go2_mujoco_plain_spin.gif) |
 
-**Step climbing (RL + height scan, MuJoCo)**
+<sub>`robust4` was an attempt to make the walker more robust. It fell in 28 of 30 episodes under pushes, so `lat2` stays. Plots from `docs/data/*.csv` are in [assets/plots/](assets/plots/), regenerated by `scripts/make_asset_plots.py`.</sub>
 
-| Four 5 cm steps | Four 3 cm steps |
-|:---:|:---:|
-| ![Go2 climbing four 5 cm steps in MuJoCo](docs/images/go2_mujoco_window_climb_h05.gif) | ![Go2 climbing four 3 cm steps in MuJoCo](docs/images/go2_mujoco_climb_h03.gif) |
+**NMPC walking (Gazebo, Quad-SDK)**
 
-<sub>The 3 cm climber reached the top in 10 of 10 evaluation episodes. The 5 cm clip is the best of 3 live attempts, recorded with a different policy run than the measured 5 cm checkpoint, and an earlier note says a later re-evaluation of that policy fell every time. Numbers: [Step climbing](#step-climbing-in-progress). Demo command: `python3 training/office_demo.py --steps --cam side --record out.mp4`.</sub>
+<p align="center"><img src="assets/gifs/quadruped/go2_nmpc_walking.gif" alt="Go2 walking under Quad-SDK NMPC control in Gazebo" width="600"></p>
+
+<sub>Flat ground only: 10 of 10 runs reached a 5 m goal at about 0.63 m/s ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)). Terrain worlds are partial. Setup and commands: [Quad-SDK](#quad-sdk-nmpc-locomotion--go2-walks).</sub>
+
+**Step climbing (MuJoCo, RL + height scan)**
+
+![Go2 climbing four 3 cm steps in MuJoCo](docs/images/go2_mujoco_climb_h03.gif)
+
+<sub>The 3 cm climber reached the top in 10 of 10 evaluation episodes. Numbers for 5 cm steps are in [Step climbing](#step-climbing-in-progress). Demo: `python3 training/office_demo.py --steps --cam side --record out.mp4`.</sub>
 
 **Wheel-legged robots (MuJoCo)**
 
-| Go2-W drives to a goal (learned) | Go2-W drives to a goal (second seed, includes a fall) |
+| Go2-W drives to a goal (seed 3) | Go2-W drives to a goal (seed 4, includes a fall) |
 |:---:|:---:|
-| ![Go2-W goal driving, seed 3](assets/gifs/go2w_goal_d.gif) | ![Go2-W goal driving, seed 4](assets/gifs/go2w_goal_e.gif) |
+| ![Go2-W goal driving, seed 3](assets/gifs/wheeled/go2w_goal_d.gif) | ![Go2-W goal driving, seed 4](assets/gifs/wheeled/go2w_goal_e.gif) |
 
 | What | Result |
 |---|---|
-| Learned goal driving (Go2-W, PPO, 600k steps) | 29 of 30 goals reached (seed 3), 25 of 30 (seed 4) |
-| How it was tested | 30 random goals 1 to 2.5 m away, reached = within 0.25 m, flat floor, legs fixed, no pushes |
-| Not learned, open-loop only | Go2-W and B2W + Z1 arm driving at a constant wheel speed, no controller (clips below) |
+| Learned goal driving (Go2-W, PPO, 600k steps) | 29 of 30 goals (seed 3), 25 of 30 (seed 4) |
+| Test | 30 random goals 1 to 2.5 m away, reached = within 0.25 m, flat floor, legs fixed, no pushes |
+| Not learned | Go2-W and B2W + Z1 arm driving at a constant wheel speed, no controller (clips below) |
 
 | Go2-W open-loop | B2W + Z1 arm open-loop, arm sweeping |
 |:---:|:---:|
-| ![Go2-W open-loop driving](assets/gifs/go2w_drive_physics.gif) | ![B2W with Z1 arm open-loop driving](assets/gifs/b2w_z1_drive_arm_physics.gif) |
+| ![Go2-W open-loop driving](assets/gifs/wheeled/go2w_drive_physics.gif) | ![B2W with Z1 arm open-loop driving](assets/gifs/wheeled/b2w_z1_drive_arm_physics.gif) |
 
-<sub>Models come from `legged-robots-manipulation`, converted in `training/wheeled/` (see its README). All clips are recoloured by `colorize_go2w.py` because the source model is all white. Two earlier training attempts failed (8 and 1 of 30) until the step and action penalties were removed.</sub>
+<sub>Models come from `legged-robots-manipulation`, converted in `training/wheeled/`. Clips are recoloured by `colorize_go2w.py` because the source model is all white. Two earlier training attempts failed (8 and 1 of 30) until the step and action penalties were removed.</sub>
+
+**Uneven terrain (Isaac Lab, pretrained policy)**
+
+| Course: rough ground, stairs, blocks, slope | Rocks and trees (rosnav world) |
+|:---:|:---:|
+| ![Go2 on an uneven terrain course in Isaac Lab](assets/gifs/quadruped/go2_isaac_uneven_course.gif) | ![Go2 walking among rocks in Isaac Lab](assets/gifs/quadruped/go2_isaac_rocks.gif) |
+
+| Test | Result |
+|---|---|
+| 43 m course: rough ground, 10 cm steps, uneven blocks, 12 degree slope | 1 robot, finished upright (single run) |
+| 119 m route over the rosnav heightmap world, no obstacle avoidance | 8 of 8 robots finished |
+| Isaac's six rough sub-terrains, 240 robots | 240 of 240 stayed up at 0.5 m/s, 238 of 240 at 1.2 m/s with a turn |
+
+<sub>The policy is the pretrained Isaac Lab one from Go2_Isaac_ros2. Scripts and details in [training/isaac/](training/isaac/). Our own Gazebo walker still falls within about a minute, so this is the target to match.</sub>
+
+**Other robot in Isaac Lab: ANYmal-D flat walk**
+
+![ANYmal-D flat walk in Isaac Lab](assets/gifs/quadruped/anymal_d_isaac_flat_walk.gif)
+
+<sub>Trained 250 to 300 iterations with Isaac Lab's flat velocity task and rsl_rl PPO, about 5 minutes on an RTX 3500 Ada.</sub>
 
 **Mapping (3D lidar SLAM, CHAMP)**
 
 <p align="center"><img src="docs/images/go2_slam3d_rtabmap.gif" alt="Go2 3D LiDAR SLAM with RTAB-Map in RViz" width="600"></p>
+
+---
+
+## Known Limitations
+
+- No real-robot validation of anything.
+- The Gazebo RL walker drifts in heading and falls within about a minute.
+- Walking and arm reaching were never learned together; reaching only trains with the legs held.
+- The 5 cm step climber was measured at one checkpoint and later fell in re-evaluation.
+- NMPC terrain worlds are partial, with planner crashes on several.
+- The generic-robot CHAMP setup does not run end to end on Gazebo Harmonic.
+- Wheeled results are MuJoCo only, one training recipe, two seeds.
+
+## Credits
+
+- [Quad-SDK](https://github.com/robomechanics/quad-sdk) (NMPC planner), vendored in `ros2/quad_sdk/`.
+- CHAMP (gait engine) and the Unitree Go2 model and meshes.
+- Go2_Isaac_ros2 (pretrained Isaac Lab rough-terrain policy).
+- `legged-robots-manipulation` (Go2-W and B2W + Z1 models).
+- Isaac Lab and rsl_rl for the ANYmal-D clip.
 
 ---
 
@@ -82,28 +162,14 @@ Everything here is simulation: nothing has been validated on a real robot. Measu
 
 ---
 
-## What Works
-
-| Part | State |
-|---|---|
-| **RL walking** | Trot-prior PPO walker runs in MuJoCo and Gazebo; reliable turning only in place. [Details](#walking-policies) |
-| **RL step climbing** | 3 cm and 5 cm steps in MuJoCo; partial in Gazebo. [Details](#step-climbing-in-progress) |
-| **Quad-SDK NMPC** | Walks a 5 m flat-ground goal at about 0.63 m/s; median solve cycle about 20 ms (p95 about 67 ms, lightly loaded machine, from log lines). Terrain is partial. [Details](#quad-sdk-nmpc-locomotion--go2-walks) |
-| **CHAMP** | Default SLAM backend on Go2; gait not tuned to Go2's physics. The generic-robot setup does not run end to end on Harmonic. |
-| **SLAM** | 2D and 3D mapping with frontier exploration on CHAMP. The NMPC option is unmeasured, and its 2026-08-27 room run did not walk. [Details](#slam--autonomy) |
-| **Weights** | SB3 `.zip` checkpoints plus downloadable `.pt` files. [docs/PRETRAINED.md](docs/PRETRAINED.md) |
-| **Papers** | 14 PDFs in [docs/papers/](docs/papers/README.md) |
-
-**Go2 is the only robot set up end to end** (real URDF and meshes). The other `urdf/*_config/` folders are CHAMP stubs and don't spawn as-is.
-
----
-
 <details>
 <summary><strong>Table of Contents</strong></summary>
 
-- [Demos](#demos)
+- [Status](#status)
+- [Results](#results)
+- [Known Limitations](#known-limitations)
+- [Credits](#credits)
 - [How It Fits Together](#how-it-fits-together)
-- [What Works](#what-works)
 - [Repository Structure](#repository-structure)
 - [Setup](#setup)
 - [Quick Start](#quick-start)
@@ -111,7 +177,7 @@ Everything here is simulation: nothing has been validated on a real robot. Measu
 - [RL Policy Training](#rl-policy-training)
   - [Walking policies](#walking-policies)
   - [Step climbing](#step-climbing-in-progress)
-  - [Other RL pipelines](#rough-terrain--vision-blind-vs-sighted)
+  - [Other RL pipelines](docs/TRAINING_NOTES.md)
 - [Model Policies](#model-policies)
 - [SLAM & Autonomy](#slam--autonomy)
   - [2D SLAM](#2d-slam-slam-toolbox)
@@ -330,40 +396,6 @@ For Gazebo, which has no depth sensor here, `scripts/rl_cmd_vel_go2_gz.py --scan
 
 **Gazebo:** the blind 3 cm climber gets onto the flight (`training/envs/make_outdoor_steps_world.py`) but steps off the side; it does not cross the whole flight. Partial result.
 
-### Rough terrain + vision: blind vs. sighted
-
-`training/train_vision_compare.py` trains blind (49-dim proprio) and sighted (67-dim, +18-point height-scan) policies on the same procedurally randomized terrain/obstacle curriculum:
-```bash
-python3 training/train_vision_compare.py --timesteps 1000000 --n_envs 8 --cmd 0.4 0.0 0.0
-```
-Output: `training/logs/vision_compare/{blind,sighted}/` + a comparison plot. Env is smoke-tested, not yet a full trained-and-evaluated comparison.
-
-### Fall recovery (FR-Net-style)
-
-Separate get-up policy trained from random fallen poses (ported from [FR-Net](https://github.com/lu-yidan/FR-Net)):
-```bash
-python3 training/train_recovery.py --timesteps 1000000 --n_envs 8
-python3 training/play_recovery.py --model training/logs/recovery/best_model.zip
-```
-Compose with the walk policy: `python3 training/play_composed.py --walk training/logs/mujoco/best_model.zip --recovery training/logs/recovery/best_model.zip`.
-
-### Asymmetric critic + staged curriculum
-
-```bash
-python3 training/train_mujoco.py --asymmetric --obs-history 5
-python3 training/train_curriculum.py --asymmetric --obs-history 5 --gait   # flat -> rough -> stairs
-python3 training/train_hl_nav.py --walk-model training/logs/mujoco/best_model.zip --timesteps 200000
-```
-
-### New Gazebo courses
-
-```bash
-ros2 launch launch/arena_go2.launch.py
-ros2 launch launch/warehouse_go2.launch.py
-ros2 launch launch/moving_obstacle_go2.launch.py
-```
-Fuel downloads: `python3 scripts/download_worlds.py` — see [training/envs/worlds/README.md](training/envs/worlds/README.md).
-
 ### Gazebo backend
 
 Real Gazebo Harmonic physics via ROS2 topics (`JointPositionController` + `ros_gz_bridge`).
@@ -375,35 +407,9 @@ ros2 launch training/launch/gazebo_rl.launch.py headless:=true    # or launch st
 
 Multi-terrain world (ramps/stairs/rough patch/obstacles): `ros2 launch training/launch/gazebo_rl.launch.py world:="$(pwd)/training/envs/go2_multi_terrain.sdf"`.
 
-### Stairs & ledge worlds
+### More training notes
 
-```bash
-ros2 launch launch/stairs_ledges_go2.launch.py course:=stairs   # easy 6cm -> mid 8cm -> hard 12cm + descent
-ros2 launch launch/stairs_ledges_go2.launch.py course:=ledges   # platforms, gaps, hollow stairs, curb
-./scripts/train_stairs.sh                # sighted height-scan
-./scripts/train_stairs.sh --blind        # proprioception only
-```
-Details: [training/terrain/README.md](training/terrain/README.md). Regenerate worlds with `python3 scripts/generate_stairs_ledges.py`.
-
-### Isaac Gym backend (requires NVIDIA Isaac Gym)
-
-```bash
-pip install -e training/
-./scripts/train_policy.sh isaac go2 --headless
-```
-Registered tasks: `go2`, `h1`, `h1_2`, `g1`.
-
----
-
-### Domain-randomisation presets
-
-`training/domain_rand_presets.py` names the `GO2_*` randomisation settings (gain scale, gyro gain, actuation latency, friction, base mass, pushes): `none`, `mild`, `harsh`, and `default` (empty, so the environment keeps its own defaults). The environment reads the variables when it is imported, so set them first:
-
-```bash
-eval "$(python3 training/domain_rand_presets.py mild)"
-```
-
-Already-set variables are kept when `apply()` is used from Python. These are simulation settings, not measurements of a real robot.
+Rough terrain with vision, fall recovery, asymmetric critic and curriculum, extra Gazebo courses, stairs and ledge worlds, the Isaac Gym backend and domain-randomisation presets are in [docs/TRAINING_NOTES.md](docs/TRAINING_NOTES.md).
 
 ### Simulator parity check
 

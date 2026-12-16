@@ -1,0 +1,98 @@
+Gazebo square walk, flat ground, 4 m square (4,0 4,4 0,4 0,0), 12 runs, Dec 2026
+Command: scripts/record_go2_rl_gz.py --waypoints "4,0 4,4 0,4 0,0" --seconds 90 (lat2 and robust6 with --scale-prior; robust6 with GO2_TROT_PRIOR=1 GO2_WIDE_CMD=1; gentle with default policy args)
+
+== lat2_1
+FALL at 7.9 s, x=2.41 y=-0.10 on leg 1
+walked 2.44 m in 9.6 sim s (0.26 m/s), heading change -43 deg, min z 0.20, max z 0.28, end x=2.45 y=-0.06, 272 frames
+== lat2_2
+FALL at 5.7 s, x=1.82 y=-0.10 on leg 1
+walked 1.86 m in 8.7 sim s (0.21 m/s), heading change +6 deg, min z 0.21, max z 0.29, end x=1.82 y=-0.08, 203 frames
+== lat2_3
+waypoint 1/4 reached at 17.6 s, z 0.28
+waypoint 2/4 reached at 65.0 s, z 0.23
+waypoint 3/4 reached at 82.0 s, z 0.26
+walked 2.30 m in 156.8 sim s (0.01 m/s), heading change -57 deg, min z 0.18, max z 0.30, end x=-1.07 y=2.11, 2545 frames
+== lat2_4
+waypoint 1/4 reached at 39.7 s, z 0.22
+walked 12.93 m in 144.6 sim s (0.09 m/s), heading change +168 deg, min z 0.18, max z 0.30, end x=4.89 y=11.96, 2131 frames
+== lat2_5
+waypoint 1/4 reached at 35.9 s, z 0.23
+FALL at 45.0 s, x=4.89 y=3.14 on leg 2
+walked 6.10 m in 71.8 sim s (0.08 m/s), heading change +72 deg, min z 0.17, max z 0.30, end x=4.87 y=3.14, 981 frames
+== gentle_1
+walked 15.30 m in 114.2 sim s (0.13 m/s), heading change +48 deg, min z 0.20, max z 0.29, end x=3.36 y=8.08, 1128 frames
+== gentle_2
+walked 23.17 m in 134.3 sim s (0.17 m/s), heading change +172 deg, min z 0.21, max z 0.30, end x=11.61 y=16.55, 1649 frames
+== gentle_3
+walked 6.73 m in 126.7 sim s (0.05 m/s), heading change -117 deg, min z 0.18, max z 0.29, end x=1.46 y=6.83, 1363 frames
+== gentle_4
+walked 8.14 m in 118.7 sim s (0.07 m/s), heading change -61 deg, min z 0.22, max z 0.29, end x=-1.26 y=10.12, 1359 frames
+== robust6_1
+waypoint 1/4 reached at 7.8 s, z 0.25
+FALL at 8.3 s, x=3.68 y=-0.10 on leg 2
+walked 3.78 m in 18.4 sim s (0.21 m/s), heading change +17 deg, min z 0.21, max z 0.29, end x=3.68 y=-0.04, 283 frames
+== robust6_2
+waypoint 1/4 reached at 8.3 s, z 0.26
+FALL at 31.7 s, x=6.28 y=7.35 on leg 2
+walked 9.97 m in 65.9 sim s (0.15 m/s), heading change +106 deg, min z 0.19, max z 0.29, end x=6.24 y=7.33, 988 frames
+== robust6_3
+FALL at 7.7 s, x=3.32 y=-0.13 on leg 1
+walked 3.45 m in 11.2 sim s (0.31 m/s), heading change +18 deg, min z 0.21, max z 0.29, end x=3.31 y=-0.09, 264 frames
+
+Second set: same square, with a turn-in-place-first controller (stop and turn when heading error > 0.6 rad), --scale-prior for all, 120 s limit
+lat2 5 runs, gentle 3 runs
+== turnfirst_lat2_1
+waypoint 1/4 reached at 10.2 s, z 0.27
+FALL at 12.2 s, x=4.40 y=-0.24 on leg 2
+walked 4.66 m in 13.3 sim s (0.35 m/s), heading change +20 deg, min z 0.19, max z 0.29, end x=4.38 y=-0.21, 400 frames
+== turnfirst_lat2_2
+waypoint 1/4 reached at 7.7 s, z 0.27
+FALL at 13.5 s, x=4.57 y=1.53 on leg 2
+walked 5.14 m in 24.1 sim s (0.21 m/s), heading change +77 deg, min z 0.21, max z 0.29, end x=4.51 y=1.54, 439 frames
+== turnfirst_lat2_3
+FALL at 6.9 s, x=2.65 y=-0.18 on leg 1
+walked 2.71 m in 11.1 sim s (0.24 m/s), heading change -15 deg, min z 0.21, max z 0.28, end x=2.64 y=-0.13, 238 frames
+== turnfirst_lat2_4
+waypoint 1/4 reached at 10.1 s, z 0.26
+FALL at 18.0 s, x=4.37 y=2.48 on leg 2
+walked 5.37 m in 25.4 sim s (0.21 m/s), heading change +77 deg, min z 0.21, max z 0.29, end x=4.35 y=2.48, 577 frames
+== turnfirst_lat2_5
+FALL at 5.1 s, x=1.58 y=-0.14 on leg 1
+walked 1.59 m in 6.3 sim s (0.25 m/s), heading change +9 deg, min z 0.20, max z 0.28, end x=1.58 y=-0.10, 188 frames
+== turnfirst_gentle_1
+FALL at 8.2 s, x=3.19 y=0.41 on leg 1
+walked 3.48 m in 9.3 sim s (0.37 m/s), heading change -39 deg, min z 0.20, max z 0.28, end x=3.18 y=0.37, 279 frames
+== turnfirst_gentle_2
+waypoint 1/4 reached at 8.5 s, z 0.25
+FALL at 12.4 s, x=4.75 y=0.33 on leg 2
+walked 5.20 m in 13.5 sim s (0.39 m/s), heading change +85 deg, min z 0.21, max z 0.30, end x=4.72 y=0.31, 406 frames
+== turnfirst_gentle_3
+waypoint 1/4 reached at 10.3 s, z 0.30
+waypoint 2/4 reached at 20.4 s, z 0.25
+waypoint 3/4 reached at 30.4 s, z 0.23
+waypoint 4/4 reached at 38.9 s, z 0.23
+walked 0.46 m in 40.0 sim s (0.01 m/s), heading change -106 deg, min z 0.19, max z 0.30, end x=-0.00 y=0.51, 1210 frames
+
+Third set: gentle, --scale-prior, default controller, 4 m square, 120 s limit, 6 runs
+== gentle_default_1
+waypoint 1/4 reached at 8.4 s, z 0.25
+FALL at 57.2 s, x=4.27 y=3.53 on leg 2
+walked 5.90 m in 87.2 sim s (0.07 m/s), heading change +80 deg, min z 0.20, max z 0.29, end x=4.26 y=3.53, 1751 frames
+== gentle_default_2
+FALL at 18.1 s, x=2.58 y=0.41 on leg 1
+walked 2.75 m in 32.5 sim s (0.08 m/s), heading change +23 deg, min z 0.17, max z 0.29, end x=2.58 y=0.45, 689 frames
+== gentle_default_3
+FALL at 15.4 s, x=3.59 y=-0.61 on leg 1
+walked 3.68 m in 20.9 sim s (0.18 m/s), heading change -24 deg, min z 0.21, max z 0.29, end x=3.61 y=-0.66, 333 frames
+== gentle_default_4
+FALL at 96.3 s, x=18.31 y=8.81 on leg 1
+== gentle_default_5
+waypoint 1/4 reached at 10.0 s, z 0.24
+waypoint 2/4 reached at 28.6 s, z 0.25
+waypoint 3/4 reached at 39.0 s, z 0.25
+waypoint 4/4 reached at 56.1 s, z 0.26
+walked 0.13 m in 57.5 sim s (0.00 m/s), heading change -54 deg, min z 0.20, max z 0.30, end x=-0.24 y=0.43, 1729 frames
+== gentle_default_6
+waypoint 1/4 reached at 9.3 s, z 0.26
+FALL at 76.4 s, x=4.99 y=6.62 on leg 2
+walked 8.54 m in 84.8 sim s (0.10 m/s), heading change -78 deg, min z 0.19, max z 0.30, end x=4.91 y=6.66, 2345 frames

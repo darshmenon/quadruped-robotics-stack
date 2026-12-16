@@ -39,6 +39,8 @@ def generate_launch_description():
     p_gain_arg = DeclareLaunchArgument("p_gain", default_value="300", description="Leg JointPositionController p_gain")
     d_gain_arg = DeclareLaunchArgument("d_gain", default_value="30", description="Leg JointPositionController d_gain")
     mu_arg = DeclareLaunchArgument("mu", default_value="2.5", description="Foot/ground friction coefficient")
+    spawn_z_arg = DeclareLaunchArgument("spawn_z", default_value="0.32", description="Base spawn/reset height; raise on terrain")
+    odom_rate_arg = DeclareLaunchArgument("odom_rate", default_value="10.0", description="/odom publish rate (Hz)")
     enable_arm_reach_arg = DeclareLaunchArgument("enable_arm_reach", default_value="false")
     enable_lidar3d_arg = DeclareLaunchArgument(
         "enable_lidar3d", default_value="true",
@@ -73,6 +75,8 @@ def generate_launch_description():
         urdf_arg,
         p_gain_arg,
         mu_arg,
+        spawn_z_arg,
+        odom_rate_arg,
         d_gain_arg,
         enable_arm_reach_arg,
         enable_lidar3d_arg,
@@ -87,6 +91,7 @@ def _launch_setup(context, *args, **kwargs):
     world = LaunchConfiguration("world").perform(context)
     urdf = LaunchConfiguration("urdf").perform(context)
     stand_duration = LaunchConfiguration("stand_duration").perform(context)
+    spawn_z = LaunchConfiguration("spawn_z").perform(context)
     enable_arm_reach = LaunchConfiguration("enable_arm_reach").perform(context).lower() == "true"
     enable_lidar3d = LaunchConfiguration("enable_lidar3d").perform(context).lower() == "true"
     enable_octomap = LaunchConfiguration("enable_octomap").perform(context).lower() == "true"
@@ -138,7 +143,7 @@ def _launch_setup(context, *args, **kwargs):
         arguments=[
             "-name", "go2",
             "-file", str(STAND_SDF),
-            "-x", "0", "-y", "0", "-z", "0.32",
+            "-x", "0", "-y", "0", "-z", spawn_z,
         ],
         output="screen",
     )
@@ -201,6 +206,8 @@ def _launch_setup(context, *args, **kwargs):
             str(STAND_NODE),
             "--reset-upright",
             "--unpause",
+            "--spawn-z",
+            spawn_z,
             "--duration-seconds",
             stand_duration,
         ],
@@ -215,6 +222,7 @@ def _launch_setup(context, *args, **kwargs):
             "--model", "go2",
             "--odom-frame", "odom",
             "--base-frame", "base",
+            "--rate", LaunchConfiguration("odom_rate").perform(context),
             "--ros-args", "-p", "use_sim_time:=true",
         ],
         output="screen",

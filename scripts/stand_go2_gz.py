@@ -74,6 +74,8 @@ def _gz_service(service, reqtype, reptype, request, timeout=3000):
 
 
 class StandPublisher(Node):
+    spawn_z = 0.32
+
     def __init__(self):
         super().__init__("go2_stand_publisher")
         self._cmd = np.zeros(3, dtype=np.float64)
@@ -191,7 +193,7 @@ class StandPublisher(Node):
             "/world/go2_rl/set_pose",
             "gz.msgs.Pose",
             "gz.msgs.Boolean",
-            f"name: 'go2' position: {{x: {reset_x} y: {reset_y} z: 0.32}} "
+            f"name: 'go2' position: {{x: {reset_x} y: {reset_y} z: {self.spawn_z}}} "
             "orientation: {w: 1 x: 0 y: 0 z: 0}",
         )
         self._idle_anchor = (reset_x, reset_y)
@@ -265,6 +267,7 @@ class StandPublisher(Node):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--reset-upright", action="store_true")
+    parser.add_argument("--spawn-z", type=float, default=0.32, help="base height for resets; raise on terrain")
     parser.add_argument("--unpause", action="store_true")
     parser.add_argument("--rate", type=float, default=50.0)
     parser.add_argument(
@@ -286,11 +289,12 @@ def main():
             "/world/go2_rl/set_pose",
             "gz.msgs.Pose",
             "gz.msgs.Boolean",
-            "name: 'go2' position: {x: 0 y: 0 z: 0.32} orientation: {w: 1 x: 0 y: 0 z: 0}",
+            f"name: 'go2' position: {{x: 0 y: 0 z: {args.spawn_z}}} orientation: {{w: 1 x: 0 y: 0 z: 0}}",
         )
 
     rclpy.init()
     node = StandPublisher()
+    node.spawn_z = args.spawn_z
 
     # Prime controllers before physics resumes.
     for _ in range(50):

@@ -29,7 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 FIELDS = ["controller", "trial", "reached", "fell", "time_s", "dist_m", "mean_speed", "max_lateral_m",
           "final_lateral_m", "heading_change_deg", "min_z", "path_m", "sim_s", "wall_s",
           "load_start", "load_end", "load_max", "mem_avail_mb", "tag",
-          "world", "ground_z"]
+          "world", "ground_z", "cmd"]
 LOAD_LIMIT = 8.0  # docs/BENCHMARK_PROTOCOL.md: a run with load_max at or above this is tagged [LOAD>8]
 
 
@@ -400,6 +400,7 @@ def main():
                          final_lateral_m="", heading_change_deg="", min_z="", path_m=0, sim_s="", wall_s="")
             r.update(load.columns())
             r["world"], r["ground_z"] = world_info(ctl, args)
+            r["cmd"] = args.rl_vx if ctl == "rl" else ""  # commanded forward speed; scripts/sim_parity_check.py groups by it
             rows.append(r)
             with open(csv_path, "a", newline="") as f:
                 w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")

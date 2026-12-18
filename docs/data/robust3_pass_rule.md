@@ -120,3 +120,27 @@ A run PASSES only if, on the push protocol (flat, cmd 0.3, 0.6 m/s, seeds 6000-6
 - Wider checks on armclear2, lat2 run alongside with the same folded arm (`docs/data/armclear2_robustness.csv`, 30 episodes per cell): repeated 0.6 m/s pushes every 2 s, armclear2 falls 27 of 30, lat2 3 of 30. All other cells 0 falls for both. Unperturbed speed 0.52 m/s for a 0.3 command (lat2 0.44). Rough single push (level 0.5): armclear2 8 of 96, lat2 5 of 96.
 - Verdict: armclear2 is NOT usable. The single push rule was too narrow: it did not test repeated pushes, and its speed measure (at the push) read 0.39 while the episode mean is 0.52. Any later rule must include the repeated push cell and the episode mean speed.
 - lat2 stays default. lat2 with the folded arm: 3 of 30 under repeated pushes (1 of 30 with the old arm pose).
+
+## robust7 pass rule (written 2026-12-17, before training)
+Aim: fewer Gazebo falls. Evidence so far: lat2 fell 8 of 10 and robust6 3 of 3 on the 4 m square in Gazebo (`docs/data/gazebo_square_walks.txt`) although both do well in MuJoCo, and gain randomisation (kp up to 15x) is already in lat2. So the MuJoCo knobs tried before did not move the Gazebo result. One new lever: Gazebo timing is loose under load, so latency goes up to 4 steps and is redrawn every episode (`GO2_LAT_MAX=4 GO2_LAT_RESAMPLE=1`; lat2 and robust6 saw 0 to 2 steps).
+robust7 = robust6's recipe (lat2 resumed 600k steps, 4 envs, seed 9, uniform robot-frame pushes, cap 0.7 m/s, curriculum 0.85) plus that one change.
+It PASSES only if both parts hold:
+A. MuJoCo, no regression: the robust3 rule cells (seeds 7000-7029, `GO2_WIDE_CMD=1`, lat2 as reference): falls per cell <= lat2 + 2, total <= lat2 + 5; and the push protocol (seeds 6000-6011, 4 warmups): at most 2 falls in every cell.
+B. Gazebo: 6 runs on the flat 4 m square (`--scale-prior`, waypoints "4,0 4,4 0,4 0,0", launch gains as the recorder): at most 2 fall, and at least 3 reach the first waypoint. The baseline to beat is lat2: 8 of 10 fell, robust6: 3 of 3.
+Part A is not enough on its own: robust6 passed most of A and still fell in Gazebo. If B fails, retraining in MuJoCo with these knobs is ruled out and the next step is a Gazebo-side diagnosis (command ladder + `scripts/sim_parity_check.py`).
+
+## robust7 verdict (2026-12-18): FAILS part A and part B on the written rules, but Gazebo moved
+robust7 = lat2 resumed 600k steps, 4 envs, seed 9, robust6's settings plus `GO2_LAT_MAX=4 GO2_LAT_RESAMPLE=1`. Launcher `training/logs/run_logs/run_r7.sh`; eval script `eval_r7.sh`; outputs `robust7_eval.txt`, `robust7_push_w*.csv`, `training/logs/gz_r7/`.
+Part A, MuJoCo (30 episodes per cell, seeds 7000-7029, flat, cmd 0.3, `GO2_WIDE_CMD=1`, lat2 run alongside):
+- Cells: 0 falls in every cell for both models, except push 0.6 m/s every 2 s: robust7 3 of 30, lat2 0. Rule 1 FAILS (3 > 0 + 2); rule 2 holds (3 <= 0 + 5).
+- Rule 3 FAILS in two cells: latency 2 steps keeps 64% of its own speed (lat2 39%), friction 1.5x 78% passes, mass 1.3x 86% passes, friction 0.3x 85% passes; so only latency 2 fails, and lat2 fails it worse.
+- Rule 4 FAILS: unperturbed speed 0.44 m/s (limit 0.405; lat2 0.41).
+- Push protocol (single 0.6 m/s push, 8 directions, seeds 6000-6011, 4 warmups): 0 falls of 384, same as lat2 (all three rules pass).
+Part B, Gazebo (flat 4 m square, `--scale-prior`, waypoints "4,0 4,4 0,4 0,0", launch gains 20/1.0, mu 1.0, 6 runs, start load under 8, load 4 to 10 at the end of runs): 4 of 6 fell, so the rule (at most 2) FAILS. Falls at 56 s, 82 s, 8 s and 92 s; the other two reached all four waypoints (49.7 s and 82.8 s). All 6 reached waypoint 1 (8.6 to 13.7 s). Earlier lat2 runs: 8 of 10 fell, mostly within 8 to 45 s.
+Reading: three of the four falls came 56 to 92 s in, after 2 or 3 waypoints, where lat2 usually fell within 8 s, and 2 of 6 finished the square (the earlier 22 valid runs had 2 finishes). But this is 6 runs, not alternated with lat2 on the same load, so it is a hint, not a result. lat2 stays default. Next: alternate lat2 and robust7 in Gazebo on a quiet machine (5 each) before any claim.
+
+### robust7 follow-up (2026-12-18): alternating Gazebo comparison, no benefit shown
+10 runs, lat2 and robust7 in turns, same settings, 5 each (raw rows appended to `docs/data/gazebo_square_walks.txt`). Load at start was 7 to 20 (mostly 10 to 16), well above the planned limit of 8, because Gazebo itself and other sessions' jobs add load.
+- lat2: 3 of 5 fell (28.7, 68.2, 98.3 s), 2 finished all four waypoints.
+- robust7: 4 of 5 fell (26.0, 30.6, 48.5, 43.3 s), 1 finished.
+Reading: no difference at this sample size; the earlier "falls come later" hint from the first 6 robust7 runs does not hold up against lat2 run alongside. Also lat2 did better here (2 of 5 finished) than in the earlier 10 runs (8 fell), so Gazebo results move with load and run order; the 18 of 22 figure should be read as a rough rate. Latency randomisation to 4 steps is not the missing lever. MuJoCo retrains with these knobs are ruled out; next is the Gazebo-side diagnosis.

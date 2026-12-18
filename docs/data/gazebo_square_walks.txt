@@ -96,3 +96,110 @@ walked 0.13 m in 57.5 sim s (0.00 m/s), heading change -54 deg, min z 0.20, max 
 waypoint 1/4 reached at 9.3 s, z 0.26
 FALL at 76.4 s, x=4.99 y=6.62 on leg 2
 walked 8.54 m in 84.8 sim s (0.10 m/s), heading change -78 deg, min z 0.19, max z 0.30, end x=4.91 y=6.66, 2345 frames
+
+## 2026-12-18 alternating lat2 vs robust7 (flat 4 m square, --scale-prior, GO2_TROT_PRIOR=1 GO2_WIDE_CMD=1, launch gains 20/1.0 mu 1.0, run order lat2,r7,lat2,r7...; load at start 7 to 20, mostly 10 to 16)
+--- lat2_1
+waypoint 1/4 reached at 11.1 s, z 0.24
+FALL at 28.7 s, x=8.95 y=3.56 on leg 2
+walked 9.99 m in 62.9 sim s (0.16 m/s), heading change +113 deg, min z 0.20, max z 0.29, end x=8.90 y=3.52, 901 frames
+load_at_start 10.74
+--- lat2_2
+waypoint 1/4 reached at 16.9 s, z 0.27
+FALL at 68.2 s, x=3.30 y=2.19 on leg 2
+walked 4.10 m in 69.2 sim s (0.06 m/s), heading change +48 deg, min z 0.18, max z 0.29, end x=3.23 y=2.22, 2098 frames
+load_at_start 7.10
+--- lat2_3
+waypoint 1/4 reached at 8.7 s, z 0.26
+waypoint 2/4 reached at 26.6 s, z 0.26
+waypoint 3/4 reached at 43.5 s, z 0.27
+waypoint 4/4 reached at 55.6 s, z 0.25
+walked 0.48 m in 56.7 sim s (0.01 m/s), heading change -86 deg, min z 0.18, max z 0.30, end x=0.05 y=0.48, 1717 frames
+load_at_start 12.06
+--- lat2_4
+waypoint 1/4 reached at 9.5 s, z 0.23
+waypoint 2/4 reached at 41.2 s, z 0.26
+waypoint 3/4 reached at 57.5 s, z 0.27
+waypoint 4/4 reached at 69.2 s, z 0.23
+walked 0.46 m in 108.4 sim s (0.00 m/s), heading change -63 deg, min z 0.20, max z 0.30, end x=-0.12 y=0.45, 1995 frames
+load_at_start 15.71
+--- lat2_5
+waypoint 1/4 reached at 13.0 s, z 0.25
+waypoint 2/4 reached at 55.3 s, z 0.24
+waypoint 3/4 reached at 95.6 s, z 0.24
+FALL at 98.3 s, x=-0.11 y=3.15 on leg 4
+walked 3.24 m in 151.8 sim s (0.02 m/s), heading change -81 deg, min z 0.18, max z 0.29, end x=-0.08 y=3.16, 3013 frames
+load_at_start 12.72
+--- r7_1
+waypoint 1/4 reached at 16.0 s, z 0.25
+FALL at 26.0 s, x=4.35 y=2.95 on leg 2
+walked 5.72 m in 38.4 sim s (0.15 m/s), heading change +122 deg, min z 0.17, max z 0.29, end x=4.31 y=2.94, 819 frames
+load_at_start 16.48
+--- r7_2
+waypoint 1/4 reached at 8.8 s, z 0.24
+FALL at 30.6 s, x=5.16 y=6.98 on leg 2
+walked 9.06 m in 31.7 sim s (0.29 m/s), heading change +121 deg, min z 0.20, max z 0.30, end x=5.13 y=6.96, 958 frames
+load_at_start 15.12
+--- r7_3
+waypoint 1/4 reached at 8.6 s, z 0.24
+waypoint 2/4 reached at 24.2 s, z 0.23
+waypoint 3/4 reached at 40.6 s, z 0.27
+waypoint 4/4 reached at 50.9 s, z 0.26
+walked 0.29 m in 61.6 sim s (0.00 m/s), heading change -87 deg, min z 0.20, max z 0.29, end x=0.11 y=0.46, 1573 frames
+load_at_start 20.12
+--- r7_4
+waypoint 1/4 reached at 9.9 s, z 0.26
+waypoint 2/4 reached at 46.4 s, z 0.25
+FALL at 48.5 s, x=4.08 y=3.72 on leg 3
+walked 5.54 m in 74.9 sim s (0.07 m/s), heading change -138 deg, min z 0.19, max z 0.29, end x=4.05 y=3.78, 1500 frames
+load_at_start 14.60
+--- r7_5
+waypoint 1/4 reached at 8.6 s, z 0.26
+waypoint 2/4 reached at 38.6 s, z 0.25
+FALL at 43.3 s, x=2.64 y=3.88 on leg 3
+walked 4.49 m in 44.3 sim s (0.10 m/s), heading change -159 deg, min z 0.19, max z 0.29, end x=2.64 y=3.94, 1343 frames
+load_at_start 7.59
+
+## 2026-12-18 lat2 gyro-scale test (flat 4 m square, --scale-prior, alternating, launch gains 20/1.0 mu 1.0, start load 5 to 8)
+--- g100_1
+waypoint 1/4 reached at 9.5 s, z 0.27
+waypoint 2/4 reached at 23.9 s, z 0.25
+waypoint 3/4 reached at 44.1 s, z 0.25
+FALL at 51.6 s, x=0.32 y=1.59 on leg 4
+walked 1.73 m in 52.7 sim s (0.03 m/s), heading change -83 deg, min z 0.21, max z 0.29, end x=0.23 y=1.59, 1596 frames
+load_at_start 6.37
+--- g100_2
+waypoint 1/4 reached at 9.0 s, z 0.26
+FALL at 10.7 s, x=4.44 y=0.03 on leg 2
+walked 4.53 m in 11.7 sim s (0.39 m/s), heading change +9 deg, min z 0.19, max z 0.30, end x=4.43 y=0.05, 355 frames
+load_at_start 5.66
+--- g100_3
+waypoint 1/4 reached at 7.1 s, z 0.29
+walked 13.50 m in 121.1 sim s (0.11 m/s), heading change +144 deg, min z 0.20, max z 0.30, end x=9.50 y=9.56, 3668 frames
+load_at_start 8.09
+--- g100_4
+waypoint 1/4 reached at 8.3 s, z 0.28
+waypoint 2/4 reached at 116.4 s, z 0.26
+walked 4.89 m in 121.4 sim s (0.04 m/s), heading change +173 deg, min z 0.20, max z 0.30, end x=3.16 y=3.68, 3671 frames
+load_at_start 8.15
+--- g045_1
+waypoint 1/4 reached at 11.2 s, z 0.25
+FALL at 11.9 s, x=3.92 y=-0.13 on leg 2
+walked 4.08 m in 12.9 sim s (0.31 m/s), heading change +27 deg, min z 0.19, max z 0.30, end x=3.89 y=-0.09, 392 frames
+load_at_start 5.06
+--- g045_2
+waypoint 1/4 reached at 9.9 s, z 0.28
+waypoint 2/4 reached at 42.0 s, z 0.26
+FALL at 51.5 s, x=6.41 y=7.16 on leg 3
+walked 9.97 m in 52.5 sim s (0.19 m/s), heading change +112 deg, min z 0.18, max z 0.30, end x=6.37 y=7.16, 1591 frames
+load_at_start 7.60
+--- g045_3
+waypoint 1/4 reached at 7.0 s, z 0.26
+waypoint 2/4 reached at 97.9 s, z 0.26
+FALL at 103.7 s, x=5.95 y=4.56 on leg 3
+walked 7.72 m in 104.9 sim s (0.07 m/s), heading change +70 deg, min z 0.20, max z 0.29, end x=5.90 y=4.59, 3173 frames
+load_at_start 8.28
+--- g045_4
+waypoint 1/4 reached at 8.6 s, z 0.25
+FALL at 20.3 s, x=6.44 y=3.80 on leg 2
+walked 7.90 m in 21.4 sim s (0.37 m/s), heading change +108 deg, min z 0.20, max z 0.30, end x=6.41 y=3.75, 647 frames
+load_at_start 7.15

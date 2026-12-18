@@ -27,6 +27,8 @@ from PIL import Image
 PKG = Path(__file__).resolve().parent / 'rosnav'
 WORLD = 'rough_terrain'
 CELL = 0.15  # mesh resolution (m)
+STEEP = 0.43  # steepness layer threshold (rad, ~24 deg); lower = the planner avoids gentler slopes
+HDIFF = 0.25  # height-difference layer threshold (m)
 MARGIN = 8.0  # how far the mesh extends past start and goal (m)
 
 PARAMS = """mbf_mesh_nav:
@@ -45,10 +47,10 @@ PARAMS = """mbf_mesh_nav:
       layers: ['steepness', 'height_diff', 'combined', 'inflation', 'final']
       steepness:
         type: 'mesh_layers/SteepnessLayer'
-        threshold: 0.43
+        threshold: {steep}
       height_diff:
         type: 'mesh_layers/HeightDiffLayer'
-        threshold: 0.25
+        threshold: {hdiff}
       combined:
         type: 'mesh_layers/MaxCombinationLayer'
         inputs: ['steepness', 'height_diff']
@@ -143,7 +145,7 @@ def plan(out, ground, start, goal):
     except ImportError as exc:
         raise SystemExit(f'{exc}\nsource the mesh_navigation workspace first (or use --no-plan)')
 
-    (out / 'params.yaml').write_text(PARAMS.format(out=out))
+    (out / 'params.yaml').write_text(PARAMS.format(out=out, steep=STEEP, hdiff=HDIFF))
     (out / 'mesh.h5').unlink(missing_ok=True)  # cached layers of a previous mesh
     env = dict(os.environ)
     lib = os.path.expanduser('~/.local/lib')  # lvr2 may need a locally installed OpenCV
@@ -197,8 +199,12 @@ def main():
     ap.add_argument('--start', default='0,0', help='x,y in world frame')
     ap.add_argument('--out', default='/tmp/mesh_route')
     ap.add_argument('--spacing', type=float, default=1.2, help='waypoint spacing (m)')
+    ap.add_argument('--steep', type=float, default=STEEP, help='steepness layer threshold in rad (default 0.43); try 0.15 for a stricter planner')
+    ap.add_argument('--hdiff', type=float, default=HDIFF, help='height-difference layer threshold in m (default 0.25)')
     ap.add_argument('--no-plan', action='store_true', help='only write the mesh')
     a = ap.parse_args()
+    global STEEP, HDIFF
+    STEEP, HDIFF = a.steep, a.hdiff
     start, goal = (np.array([float(v) for v in s.split(',')]) for s in (a.start, a.goal))
     out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)

@@ -22,7 +22,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "training"))
 
 
-def rollout(model, cmd, steps, scene, out, wz=0.0, tries=1):
+def rollout(model, cmd, steps, scene, out, wz=0.0, tries=1, push=None, seed=None):
     import analyze_rollout as ar  # imports play_policy (mujoco env) before SB3
     if scene == "stairs" and os.environ.get("GO2_STAIRS_VISION", "0") == "1":
         # height-scan policies were trained under domain randomisation + curriculum; the strict eval env is much harder for them
@@ -38,11 +38,18 @@ def rollout(model, cmd, steps, scene, out, wz=0.0, tries=1):
         env, core, ppo = ar._load(model, scene, cmd, wz)
     best = None
     for t in range(tries):  # keep the attempt that gets furthest along +x (the policy is stochastic across resets)
+        if seed is not None:
+            env.seed(seed + t)
         obs = env.reset()
         q = [core.data.qpos.copy()]
-        for _ in range(steps):
+        for n in range(steps):
             a, _ = ppo.predict(obs, deterministic=True)
             obs, _, done, _ = env.step(a)
+            if push and n == int(push[0] / 0.02):  # push = (time s, speed m/s, direction deg from the heading, 90 = left)
+                w, x, y, z = core.data.qpos[3:7]
+                ang = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) + np.radians(push[2])
+                core.data.qvel[0] += push[1] * np.cos(ang)
+                core.data.qvel[1] += push[1] * np.sin(ang)
             if done[0]:  # DummyVecEnv auto-resets on done; stop before the reset pose is recorded
                 break
             q.append(core.data.qpos.copy())
@@ -110,6 +117,9 @@ def main():
     ap.add_argument("--every", type=int, default=2, help="render every Nth control step (50 Hz)")
     ap.add_argument("--no-arm", action="store_true", help="hide the stowed arm in the render (physics unchanged)")
     ap.add_argument("--tries", type=int, default=1, help="roll out N times and render the best (furthest +x) attempt")
+    ap.add_argument("--push", type=float, nargs=3, metavar=("T_S", "M_PER_S", "DEG"), default=None,
+                    help="one velocity push at T_S seconds, DEG from the heading (90 = left, 270 = right)")
+    ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--cam", default="side", choices=["side", "follow", "profile"])
     ap.add_argument("--save-q", default=None, help="also keep the rolled-out qpos (.npy) so other angles can be rendered from it")
     ap.add_argument("--load-q", default=None, help="skip the rollout and render this saved qpos")
@@ -124,7 +134,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         qpath = args.load_q or os.path.join(tmp, "q.npy")
         if not args.load_q:
-            rollout(args.model, args.cmd, steps, args.scene, qpath, args.wz, args.tries)
+            rollout(args.model, args.cmd, steps, args.scene, qpath, args.wz, args.tries, args.push, args.seed)
             if args.save_q:
                 import shutil
                 shutil.copy(qpath, args.save_q)

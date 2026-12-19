@@ -16,6 +16,8 @@ from envs.go2_mujoco_env import Go2MujocoEnv
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--tag", default="hold_seed12"); ap.add_argument("--vx", type=float, default=0.4)
+ap.add_argument("--force-trot", action="store_true", help="after each reset set the default trotting gait (curriculum gait draw is still made, and logged as drawn)")
+ap.add_argument("--arm-zero", action="store_true", help="diagnosis: arm action held at 0, no reach policy")
 ap.add_argument("--episodes", type=int, default=10); ap.add_argument("--steps", type=int, default=1000)
 a = ap.parse_args()
 R = os.path.join(HERE, "..", "docs", "overnight_logs", "reach_smoke_20261211")
@@ -36,20 +38,30 @@ def walk_obs(o, buf, reset=False):
 def mk76():
     return Go2MujocoEnv(cmd=(0, 0, 0), render_mode=None, randomize_domain=False, use_curriculum=True,
                         initial_curriculum_level=0.5, push_robots=False)
-rv = VecNormalize.load(os.path.join(R, f"reach_{a.tag}_vecnorm.pkl"), DummyVecEnv([mk76])); rv.training = False
+rv = None if a.arm_zero else VecNormalize.load(os.path.join(R, f"reach_{a.tag}_vecnorm.pkl"), DummyVecEnv([mk76]))
+if rv: rv.training = False
 walk = PPO.load(os.path.join(W, "go2_flat_walk"), device="cpu")
-reach = PPO.load(os.path.join(R, f"reach_{a.tag}_final"), device="cpu")
+reach = None if a.arm_zero else PPO.load(os.path.join(R, f"reach_{a.tag}_final"), device="cpu")
 env = mk(); buf = deque(maxlen=5)
 falls, speeds, dists, finals = 0, [], [], []
 for ep in range(a.episodes):
-    o, _ = env.reset(seed=700 + ep); env.cmd = np.array([a.vx, 0, 0], np.float32); o = env._get_obs(); x0 = env.data.qpos[0]; d = []; wo = walk_obs(o, buf, True)
+    o, _ = env.reset(seed=700 + ep); env.cmd = np.array([a.vx, 0, 0], np.float32)
+    drawn = np.array(env.gait_cmd, dtype=float)   # [freq Hz, phase, offset, bound, swing m] drawn at reset
+    if a.force_trot:
+        env.gait_cmd = env._default_gait_cmd("trotting"); env._gait_index = 0.0; env._step_gait()
+    o = env._get_obs(); x0 = env.data.qpos[0]; d = []; early = {}; wo = walk_obs(o, buf, True)
     for t in range(a.steps):
         aw, _ = walk.predict(wo, deterministic=True)
-        ar, _ = reach.predict(rv.normalize_obs(o[:76][None]), deterministic=True)
-        act = np.zeros(19, np.float32); act[:12] = aw[0][:12]; act[12:] = ar[0][12:]
+        act = np.zeros(19, np.float32); act[:12] = aw[0][:12]
+        if not a.arm_zero:
+            ar, _ = reach.predict(rv.normalize_obs(o[:76][None]), deterministic=True); act[12:] = ar[0][12:]
         o, r, te, tr, info = env.step(act); wo = walk_obs(o, buf); d.append(info.get("reach_dist", np.nan))
+        if t + 1 in (50, 100, 200): early[t + 1] = float(env.data.qpos[0] - x0)   # forward distance at 1, 2, 4 s
         if te or tr: break
     fell = te and t + 1 < a.steps; falls += fell
     speeds.append((env.data.qpos[0] - x0) / ((t + 1) * 0.02)); dists.append(np.nanmean(d)); finals.append(d[-1])
-    print(f"ep {ep}: steps {t+1} fell {int(fell)} speed {speeds[-1]:.2f} reach mean {dists[-1]:.3f} final {finals[-1]:.3f}", flush=True)
+    print(f"ep {ep}: steps {t+1} fell {int(fell)} speed {speeds[-1]:.2f} reach mean {dists[-1]:.3f} final {finals[-1]:.3f} "
+          f"gait_drawn freq {drawn[0]:.2f} phase {drawn[1]:.2f} offset {drawn[2]:.2f} bound {drawn[3]:.2f} swing {drawn[4]:.3f} "
+          f"still {int(speeds[-1] < 0.06)} "
+          f"x1s {early.get(50, float('nan')):.2f} x2s {early.get(100, float('nan')):.2f} x4s {early.get(200, float('nan')):.2f}", flush=True)
 print(f"SUMMARY falls {falls}/{a.episodes} speed {np.mean(speeds):.2f} reach mean {np.mean(dists):.3f} final {np.mean(finals):.3f}")

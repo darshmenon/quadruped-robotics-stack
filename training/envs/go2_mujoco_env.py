@@ -32,6 +32,7 @@ _WRIST_PITCH_SWEEP = sorted(np.linspace(-JOINT_LIMIT, JOINT_LIMIT, 13), key=abs)
 
 # Arm+gripper stow pose, matches scripts/make_go2_stand.py STANDING_POSE /
 # intelligence/manipulation/arm_reach_node.py STOW_POSE (gripper closed).
+HOLD_LEGS = os.environ.get("GO2_HOLD_LEGS", "0") == "1"  # reach-only stage: leg action forced to 0, no trot prior
 ARM_STOW = [0.0, 1.4, 0.8, 0.3, 0.0, 0.0, 0.0]  # base, lower_arm, upper_arm, wrist1, wrist2, L/R finger
 
 # GO2_ARM_CLEAR=1 (off by default): the stowed arm sags until the gripper drags on the floor while standing
@@ -403,6 +404,13 @@ class Go2MujocoEnv(gym.Env):
         self._base_gainprm = self.model.actuator_gainprm[:, 0].copy()
         self._base_biasprm1 = self.model.actuator_biasprm[:, 1].copy()
         self._base_biasprm2 = self.model.actuator_biasprm[:, 2].copy()
+        if HOLD_LEGS:
+            # reach-only stage: kp 20 legs sag to belly height (z 0.15) under arm motion
+            # in 2 of 3 random-arm episodes; kp 40 holds z >= 0.22 in 3 of 3
+            self._base_gainprm[:12] = 40.0
+            self._base_biasprm1[:12] = -40.0
+            self.model.actuator_gainprm[:12, 0] = 40.0
+            self.model.actuator_biasprm[:12, 1] = -40.0
 
         # Foot bodies for air-time / slip rewards (FL, FR, RL, RR).
         self._foot_body_ids = np.array([
@@ -1104,12 +1112,15 @@ class Go2MujocoEnv(gym.Env):
 
     def step(self, action):
         action = np.clip(action, -1.0, 1.0).astype(np.float32)
+        if HOLD_LEGS and not self.legs_only:
+            action[:12] = 0.0
         if self.legs_only:
             ctrl = self._act_default.copy()
             ctrl[:12] = self._act_default[:12] + action * ACT_SCALE + self._trot_prior_offset()
         else:
             ctrl = self._act_default + action * ACT_SCALE
-            ctrl[:12] += self._trot_prior_offset()
+            if not HOLD_LEGS:
+                ctrl[:12] += self._trot_prior_offset()
             ctrl[ARM_ACT_SLICE] = (
                 self._arm_ik_baseline + action[ARM_ACT_SLICE] * ARM_RESIDUAL_SCALE)
         if self.rand_lat:

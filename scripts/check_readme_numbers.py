@@ -158,13 +158,20 @@ def check(text, data):
     return err
 
 
+def read_claims(readme):
+    """README text plus docs/REFERENCE.md (the sections moved out of the README) when it sits next to it."""
+    text = readme.read_text()
+    ref = readme.parent / "docs" / "REFERENCE.md"
+    return text + "\n" + ref.read_text() if ref.exists() else text
+
+
 def main(argv=None):
     root = Path(__file__).resolve().parents[1]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--readme", default=str(root / "README.md"))
     ap.add_argument("--data", default=str(root / "docs/data"))
     a = ap.parse_args(argv)
-    err = check(Path(a.readme).read_text(), a.data)
+    err = check(read_claims(Path(a.readme)), a.data)
     if err:
         print("\n".join(err))
         return 1

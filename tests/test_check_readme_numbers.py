@@ -15,11 +15,11 @@ def _write(dirpath, name, body):
 
 
 def test_real_readme_matches_the_data_files():
-    assert cr.check((ROOT / "README.md").read_text(), ROOT / "docs/data") == []
+    assert cr.check(cr.read_claims(ROOT / "README.md"), ROOT / "docs/data") == []
 
 
 def test_a_changed_speed_and_an_unknown_file_are_reported(tmp_path):
-    text = (ROOT / "README.md").read_text().replace("| 0.19 |", "| 0.10 |", 1)
+    text = cr.read_claims(ROOT / "README.md").replace("| 0.19 |", "| 0.10 |", 1)
     text += "\nSee `docs/data/not_a_real_file.csv`.\n"
     err = cr.check(text, ROOT / "docs/data")
     assert any("0.10" in e and "walk_tracking.csv" in e for e in err)

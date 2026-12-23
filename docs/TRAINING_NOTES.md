@@ -34,7 +34,7 @@ ros2 launch launch/arena_go2.launch.py
 ros2 launch launch/warehouse_go2.launch.py
 ros2 launch launch/moving_obstacle_go2.launch.py
 ```
-Fuel downloads: `python3 scripts/download_worlds.py` — see [training/envs/worlds/README.md](training/envs/worlds/README.md).
+Fuel downloads: `python3 scripts/download_worlds.py` — see [training/envs/worlds/README.md](../training/envs/worlds/README.md).
 
 ## Stairs & ledge worlds
 
@@ -44,7 +44,7 @@ ros2 launch launch/stairs_ledges_go2.launch.py course:=ledges   # platforms, gap
 ./scripts/train_stairs.sh                # sighted height-scan
 ./scripts/train_stairs.sh --blind        # proprioception only
 ```
-Details: [training/terrain/README.md](training/terrain/README.md). Regenerate worlds with `python3 scripts/generate_stairs_ledges.py`.
+Details: [training/terrain/README.md](../training/terrain/README.md). Regenerate worlds with `python3 scripts/generate_stairs_ledges.py`.
 
 ## Isaac Gym backend (requires NVIDIA Isaac Gym)
 

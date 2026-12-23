@@ -266,8 +266,12 @@ def run_trial(ctl, trial, args):
         path, last, minz, maxlat = 0.0, (x0, y0), st["z"], 0.0
         wall_start = time.time()
         moved_at = None
+        trace = []
         while True:
             x, y, z, yaw, t = st["x"], st["y"], st["z"], st["yaw"], st["t"]
+            if args.trace:
+                trace.append((round(t - tstart, 3), round(x - x0, 4), round(y - y0, 4), round(z, 4),
+                              round(math.atan2(math.sin(yaw - yaw0), math.cos(yaw - yaw0)), 4)))
             if ctl == "rl":
                 err = steer_error(x, y, yaw, x0, y0, yaw0, args.rl_cross_track)
                 m = Twist()
@@ -290,6 +294,11 @@ def run_trial(ctl, trial, args):
             if sim > args.timeout or time.time() - wall_start > args.timeout * 15:
                 break
             time.sleep(0.05)
+        if args.trace and trace:
+            tdir = REPO / "training/logs/gz_trace"; tdir.mkdir(parents=True, exist_ok=True)
+            with open(tdir / f"trace_{d}.csv", "w") as tf:
+                tf.write(f"# controller={ctl} trial={trial} fell={row['fell']} reached={row['reached']}\nsim_s,x,y,z,yaw\n")
+                tf.writelines(",".join(map(str, r)) + "\n" for r in trace)
         x, y, yaw, t = st["x"], st["y"], st["yaw"], st["t"]
         dist = math.hypot(x - x0, y - y0)
         el = (t - row_t0) if row_t0 is not None else float("nan")
@@ -359,6 +368,8 @@ def main():
     ap.add_argument("--rl-vx", type=float, default=0.4)
     ap.add_argument("--flight-recorder", action="store_true",
                     help="run scripts/flight_recorder_go2.py next to each trial; a fall writes training/logs/flight/dom<N>_*.csv")
+    ap.add_argument("--trace", action="store_true",
+                    help="write each trial's base pose over time (sim s, x, y, z, yaw relative to the start) to training/logs/gz_trace/trace_<domain>.csv; works for rl and nmpc")
     ap.add_argument("--rl-steer", type=float, default=4.0)
     ap.add_argument("--rl-p-gain", type=float, default=20.0, help="RL stack joint p_gain (default 20, what every recorded run used)")
     ap.add_argument("--rl-d-gain", type=float, default=1.0, help="RL stack joint d_gain (default 1.0)")

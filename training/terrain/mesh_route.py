@@ -194,6 +194,7 @@ def plan(out, ground, start, goal):
 
 
 def main():
+    global STEEP, HDIFF
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--goal', required=True, help='x,y in world frame')
     ap.add_argument('--start', default='0,0', help='x,y in world frame')
@@ -203,7 +204,6 @@ def main():
     ap.add_argument('--hdiff', type=float, default=HDIFF, help='height-difference layer threshold in m (default 0.25)')
     ap.add_argument('--no-plan', action='store_true', help='only write the mesh')
     a = ap.parse_args()
-    global STEEP, HDIFF
     STEEP, HDIFF = a.steep, a.hdiff
     start, goal = (np.array([float(v) for v in s.split(',')]) for s in (a.start, a.goal))
     out = Path(a.out).resolve()

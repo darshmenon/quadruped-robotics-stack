@@ -42,7 +42,7 @@ class Log(BaseCallback):
     def __init__(self, path, ckpt):
         super().__init__(); self.f = open(path, "w", newline=""); self.w = csv.writer(self.f)
         self.w.writerow(["episode", "step", "len", "reach_final", "reach_mean", "fell", "speed", "wall_s"])
-        self.d, self.ep, self.t0, self.x0, self.ckpt, self.nextck = [], 0, time.time(), None, ckpt, 20000
+        self.d, self.ep, self.t0, self.x0, self.ckpt, self.nextck = [], 0, time.time(), None, ckpt, 20000; self.lastx = 0.0
     def _core(self):
         e = self.training_env.venv.envs[0]
         while hasattr(e, "env"): e = e.env
@@ -50,9 +50,10 @@ class Log(BaseCallback):
     def _on_step(self):
         c = self._core(); info = self.locals["infos"][0]
         if self.x0 is None: self.x0 = float(c.data.qpos[0])
+        if not self.locals["dones"][0]: self.lastx = float(c.data.qpos[0])
         if self.locals["dones"][0]:
             fell = int(not info.get("TimeLimit.truncated", False)); n = len(self.d) + 1
-            sp = (float(c.data.qpos[0]) - self.x0) / (n * 0.02) if False else float("nan")
+            sp = (self.lastx - self.x0) / (n * 0.02)   # lastx: position before the auto-reset, c.data is already the next episode
             fin = self.d[-1] if self.d else float("nan")
             self.w.writerow([self.ep, self.num_timesteps, n, fin, np.mean(self.d) if self.d else float("nan"), fell, sp, round(time.time() - self.t0)]); self.f.flush()
             print(f"[walk_reach] ep {self.ep} step {self.num_timesteps} len {n} reach final {fin:.3f} fell {fell}", flush=True)

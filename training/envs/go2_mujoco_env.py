@@ -209,6 +209,11 @@ REACH_SUCCESS_BONUS = 0.5
 # not gated by is_stalling: standing still at a fixed distance earns 0, so the
 # stand-and-reach exploit the gate closed cannot come back through it.
 REACH_DELTA = os.environ.get("GO2_REACH_DELTA", "0") == "1"
+# Opt-in (default 0 = off, sampling unchanged): this share of reach targets is drawn from the near-lateral
+# region (|y| > 0.23 m, x < 0.34 m in the reach-target frame) where the walk+reach policies missed
+# (docs/data/walk_reach_pass_rule.md, "What the misses ... have in common").
+REACH_LATERAL_FRAC = float(os.environ.get("GO2_REACH_LATERAL_FRAC", "0.0"))
+REACH_LAT_MIN_Y, REACH_LAT_MAX_X = 0.23, 0.34
 REACH_DELTA_WEIGHT = float(os.environ.get("GO2_REACH_DELTA_WEIGHT", "30.0"))
 REACH_DELTA_CLIP = 0.05   # m per step; guards against target-resample jumps
 # When all 20 target samples are rejected, the old fallback put the target straight ahead but left the arm
@@ -872,7 +877,8 @@ class Go2MujocoEnv(gym.Env):
             REACH_MAX_RADIUS_HARD - REACH_MAX_RADIUS_EASY) * self.curriculum_level
         saved_arm_qpos = self.data.qpos[19:24].copy()
         baseline, offset = None, None
-        for _ in range(20):
+        want_lateral = REACH_LATERAL_FRAC > 0.0 and float(self.np_random.random()) < REACH_LATERAL_FRAC
+        for _ in range(80 if want_lateral else 20):
             radius = float(self.np_random.uniform(REACH_MIN_RADIUS, max_radius))
             # yaw within base_joint's own +/-90deg limit (arm.urdf.xacro), with
             # margin so the shoulder/elbow aren't also pinned at their limits
@@ -886,6 +892,10 @@ class Go2MujocoEnv(gym.Env):
                 np.sin(pitch),
             ], dtype=np.float32)
             candidate_offset = radius * direction
+            if want_lateral:
+                tgt = ARM_MOUNT_POS + candidate_offset
+                if not (abs(float(tgt[1])) > REACH_LAT_MIN_Y and float(tgt[0]) < REACH_LAT_MAX_X):
+                    continue
             candidate_baseline, collision_free = self._best_ik_candidate(candidate_offset)
             if collision_free:
                 baseline, offset = candidate_baseline, candidate_offset

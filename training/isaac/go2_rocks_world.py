@@ -123,6 +123,11 @@ print("leg clearance to props (m):", [round(c, 1) for c in clearance(route)], fl
 
 cfg = parse_env_cfg(args.task, device=args.device, num_envs=args.num_envs, use_fabric=True)
 tg = cfg.scene.terrain.terrain_generator
+if tg is None:  # flat task (blind policy): it uses a plane, so give it the same generator the rough task has
+    import copy
+    from isaaclab.terrains.config.rough import ROUGH_TERRAINS_CFG
+    tg = copy.deepcopy(ROUGH_TERRAINS_CFG)
+    cfg.scene.terrain.terrain_type, cfg.scene.terrain.terrain_generator = "generator", tg
 tg.sub_terrains = {"rocks": RocksCfg(proportion=1.0)}
 tg.size, tg.border_width, tg.num_rows, tg.num_cols, tg.curriculum, tg.use_cache = (SIZE, SIZE), 0.0, 1, args.num_envs, True, False
 cfg.scene.terrain.max_init_terrain_level = 0

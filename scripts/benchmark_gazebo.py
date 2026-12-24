@@ -265,7 +265,6 @@ def run_trial(ctl, trial, args):
         row_t0 = None
         path, last, minz, maxlat = 0.0, (x0, y0), st["z"], 0.0
         wall_start = time.time()
-        moved_at = None
         trace = []
         while True:
             x, y, z, yaw, t = st["x"], st["y"], st["z"], st["yaw"], st["t"]
